@@ -25,11 +25,7 @@ crystal spec
 
 No Makefile, no CI config. Crystal >= 1.20.0 required.
 
-**ameba must always be clean, no exceptions.** `bin/ameba` over the whole
-repo prints 0 failures before every commit; no new disables, excludes or
-`.ameba.yml` to get there. The tracked `.githooks/pre-commit` enforces it
-(enable once per clone with `just hooks`). krikri-loop's mask pass lints whole
-files, so one pre-existing finding rolls back every mask touching that file.
+**ameba must always be clean and the compiler warning-free (deprecations included), no exceptions.** The tracked `.githooks/pre-commit` runs ameba over the whole repo and a `crystal build --no-codegen --warnings all --exclude-warnings lib --error-on-warnings` type check of every entry point; enable it once per clone with `just hooks`. Commits that touch no Crystal or shard files skip it. The type check only sees code something uses, so an unused method can still hide a deprecation until it is called. krikri-loop's mask pass lints whole files, so one pre-existing finding rolls back every mask touching that file.
 
 ## Re-fuzzing after a fix
 
