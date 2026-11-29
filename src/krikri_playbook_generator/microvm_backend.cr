@@ -143,7 +143,7 @@ module KrikriPlaybookGenerator
       systemctl enable --now named 2>/dev/null || true
       PREP
 
-    ROCKY_PREP = <<-'PREP'
+    ROCKY_PREP = <<-PREP
       systemctl enable --now firewalld 2>/dev/null || true
       PREP
 

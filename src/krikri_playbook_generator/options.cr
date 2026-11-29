@@ -476,8 +476,8 @@ module KrikriPlaybookGenerator
         "--hosts/--umask/--limit do not apply")
     end
 
-    # The flags that only make sense for (or contradict) --run-on-podman.
-    private def self.check_podman_conflicts!(opts : Options) : Nil
+    # At most one backend, and --control only with one that can host it.
+    private def self.check_single_runner!(opts : Options) : Nil
       runners = [opts.run_on_podman?, opts.run_on_atlantic?, opts.run_on_microvm?, opts.run_on_mixed?].count(true)
       raise InvalidOptionsError.new("only one of --run-on-podman/--run-on-atlantic/--run-on-microvm may be given") if runners > 1
       # --control is meaningful on corpus replay too: real ansible on both
@@ -485,6 +485,11 @@ module KrikriPlaybookGenerator
       if opts.control? && !opts.run_on_podman? && !opts.run_on_microvm? && !opts.run_on_mixed? && !opts.replay_corpus
         raise InvalidOptionsError.new("--control needs a backend (--run-on-podman, --run-on-microvm or --run-on-mixed)")
       end
+    end
+
+    # The flags that only make sense for (or contradict) --run-on-podman.
+    private def self.check_podman_conflicts!(opts : Options) : Nil
+      check_single_runner!(opts)
       raise InvalidOptionsError.new("--refresh-podman-templates needs --run-on-podman") if opts.refresh_podman_templates? && !opts.run_on_podman? && !opts.run_on_mixed?
       raise InvalidOptionsError.new("--podman-parallel needs --run-on-podman") if opts.podman_parallel > 1 && !opts.run_on_podman? && !opts.run_on_mixed?
       raise InvalidOptionsError.new("--microvm-parallel needs --run-on-microvm") if opts.microvm_parallel > 1 && !opts.run_on_microvm?

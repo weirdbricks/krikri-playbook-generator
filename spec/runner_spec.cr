@@ -396,7 +396,7 @@ module KrikriPlaybookGenerator
       assert_equal([RunMode::Check, RunMode::Real], results.map(&.mode))
       assert_equal([1, 1], results.map(&.run))
       parsed = File.read_lines(File.join(results_dir, "results.jsonl")).map { |line| JSON.parse(line) }
-      assert_equal(%w[check real], parsed.map { |entry| entry["mode"].as_s })
+      assert_equal(%w[check real], parsed.map(&.["mode"].as_s))
     ensure
       FileUtils.rm_rf(playbook_dir) if playbook_dir
       FileUtils.rm_rf(results_dir) if results_dir
@@ -693,8 +693,8 @@ module KrikriPlaybookGenerator
                 dest: /tmp/kpg
         YAML
 
-      assert_equal(["rocky"], Runner.repro_meta(rocky).not_nil!.profiles)
-      assert_equal(["debian"], Runner.repro_meta(ubuntu).not_nil!.profiles)
+      assert_equal(["rocky"], Runner.repro_meta(rocky).try(&.profiles))
+      assert_equal(["debian"], Runner.repro_meta(ubuntu).try(&.profiles))
       assert_nil(Runner.repro_meta("---\n- hosts: all\n  gather_facts: false\n"))
     end
   end

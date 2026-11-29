@@ -150,33 +150,26 @@ module KrikriPlaybookGenerator
     end
 
     it "masks the HTTP Date header echoed in uri results, and nothing else" do
-      a = %("date": "Tue, 10 Nov 2026 05:22:35 GMT", "elapsed": 0, "url": "http://127.0.0.1:18888/template.j2"}
-)
-      b = %("date": "Tue, 10 Nov 2026 05:22:37 GMT", "elapsed": 0, "url": "http://127.0.0.1:18888/template.j2"}
-)
+      a = %("date": "Tue, 10 Nov 2026 05:22:35 GMT", "elapsed": 0, "url": "http://127.0.0.1:18888/template.j2"}\n)
+      b = %("date": "Tue, 10 Nov 2026 05:22:37 GMT", "elapsed": 0, "url": "http://127.0.0.1:18888/template.j2"}\n)
       assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
       assert(ByteDiff.mask(a).includes?(%("date": "<TIME>")))
       # a different header name or a malformed date is not touched
-      untouched = %("expires": "Thu, 01 Jan 1970 00:00:01 GMT"}
-)
+      untouched = %("expires": "Thu, 01 Jan 1970 00:00:01 GMT"}\n)
       assert_equal(untouched, ByteDiff.mask(untouched))
     end
 
     it "masks the random mkstemp name in a get_url src result value, and nothing else" do
-      a = %("changed": false, "msg": "Destination  does not exist", "src": "/opt/kpg-fixtures/dir/tmpk9f5638a", "url": "http://127.0.0.1:18888/dir/inner.txt"}
-)
-      b = %("changed": false, "msg": "Destination  does not exist", "src": "/opt/kpg-fixtures/dir/tmpg4_ofcgt", "url": "http://127.0.0.1:18888/dir/inner.txt"}
-)
+      a = %("changed": false, "msg": "Destination  does not exist", "src": "/opt/kpg-fixtures/dir/tmpk9f5638a", "url": "http://127.0.0.1:18888/dir/inner.txt"}\n)
+      b = %("changed": false, "msg": "Destination  does not exist", "src": "/opt/kpg-fixtures/dir/tmpg4_ofcgt", "url": "http://127.0.0.1:18888/dir/inner.txt"}\n)
       assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
       assert(ByteDiff.mask(a).includes?(%("src": "/opt/kpg-fixtures/dir/tmp<RND>")))
       # a src that is not a bare no-prefix mkstemp component is not touched
-      untouched = %("src": "/opt/kpg-fixtures/dir/inner.txt"}
-)
+      untouched = %("src": "/opt/kpg-fixtures/dir/inner.txt"}\n)
       assert_equal(untouched, ByteDiff.mask(untouched))
       # the same shape in a non-src JSON key is not touched (issue #1120's
       # mask is anchored on the key so other values keep their bytes)
-      other_key = %("dest": "/opt/kpg-fixtures/dir/tmpk9f5638a"}
-)
+      other_key = %("dest": "/opt/kpg-fixtures/dir/tmpk9f5638a"}\n)
       assert_equal(other_key, ByteDiff.mask(other_key))
     end
 

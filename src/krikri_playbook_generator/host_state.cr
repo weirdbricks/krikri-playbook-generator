@@ -223,7 +223,7 @@ module KrikriPlaybookGenerator
     # counter, so all three signals matter.
     def self.succeeded?(observation : Observation) : Bool
       result = observation.result
-      return false unless result.rc.zero? && !result.timed_out
+      return false if !result.rc.zero? || result.timed_out
 
       result.stdout.includes?("fatal:") || result.stderr.includes?("fatal:") ? false : true
     end

@@ -21,7 +21,7 @@ module KrikriPlaybookGenerator
     # Returns nil for any unknown value so the caller can name the flag.
     def self.parse_list(value : String) : Array(RunMode)?
       values = value.split(',').map(&.strip)
-      return if values.empty? || !values.all? { |entry| entry.in?(%w[check real both]) }
+      return if values.empty? || !values.all?(&.in?(["check", "real", "both"] of ::String))
 
       modes = [] of RunMode
       values.each do |entry|

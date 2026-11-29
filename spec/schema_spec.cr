@@ -94,8 +94,8 @@ end
 module KrikriPlaybookGenerator
   describe SchemaScanner do
     it "keeps a krikri module that ansible-doc can resolve and drops the ones it cannot" do
-      listing = JSON.parse(%({"ansible.builtin.copy": {}, "ansible.builtin.apt": {},
-                              "ansible.posix.synchronize": {}, "community.crypto.openssl_privatekey": {}}))
+      listing = JSON.parse(%({"ansible.builtin.copy": {}, "ansible.builtin.apt": {}, ) +
+                           %("ansible.posix.synchronize": {}, "community.crypto.openssl_privatekey": {}}))
       names = SchemaScanner.names_from_listing(listing, %w[
         ansible.posix.synchronize community.crypto.openssl_privatekey ansible.builtin.py_module virt_net
       ])
@@ -107,8 +107,8 @@ module KrikriPlaybookGenerator
     end
 
     it "excludes modules the harness cannot exercise even when krikri implements them" do
-      listing = JSON.parse(%({"ansible.builtin.copy": {},
-                              "amazon.aws.ec2_instance": {}, "amazon.aws.iam_user_info": {}}))
+      listing = JSON.parse(%({"ansible.builtin.copy": {}, ) +
+                           %("amazon.aws.ec2_instance": {}, "amazon.aws.iam_user_info": {}}))
       names = SchemaScanner.names_from_listing(listing, %w[
         amazon.aws.ec2_instance amazon.aws.iam_user_info
       ])
@@ -161,7 +161,7 @@ module KrikriPlaybookGenerator
       File.write(bin, <<-SH)
         #!/bin/sh
         printf '["ansible.builtin.copy","ansible.posix.synchronize","virt_net"]'
-      SH
+        SH
       File.chmod(bin, 0o755)
       assert_equal(%w[ansible.builtin.copy ansible.posix.synchronize community.libvirt.virt_net],
         SchemaScanner.krikri_module_names(bin))

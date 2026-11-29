@@ -23,8 +23,13 @@ crystal build src/krikri_playbook_generator.cr -o bin/krikri-playbook-generator
 crystal spec
 ```
 
-No Makefile, no CI config, no linter configured yet (ameba is a dev dep
-but no `.ameba.yml` exists). Crystal >= 1.20.0 required.
+No Makefile, no CI config. Crystal >= 1.20.0 required.
+
+**ameba must always be clean, no exceptions.** `bin/ameba` over the whole
+repo prints 0 failures before every commit; no new disables, excludes or
+`.ameba.yml` to get there. The tracked `.githooks/pre-commit` enforces it
+(enable once per clone with `just hooks`). krikri-loop's mask pass lints whole
+files, so one pre-existing finding rolls back every mask touching that file.
 
 ## Re-fuzzing after a fix
 
@@ -1356,4 +1361,5 @@ cleaned up in `ensure`.
 
 `ameba` (1.7.0) is a dev dependency; run `crystal build lib/ameba/src/cli.cr
 -o bin/ameba && ./bin/ameba` after `shards install` (no prebuilt binary is
-shipped). Keep it clean — `crystal tool format .` first fixes most findings.
+shipped). It must always be clean, no exceptions (see the top of this file) —
+`crystal tool format .` and `bin/ameba --fix` handle most findings.

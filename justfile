@@ -24,6 +24,10 @@ lint: install
     test -x bin/ameba || crystal build lib/ameba/src/cli.cr -o bin/ameba
     ./bin/ameba
 
+# Enable the tracked git hooks (pre-commit runs ameba over the whole repo).
+hooks:
+    git config core.hooksPath .githooks
+
 # Format every Crystal source file.
 fmt:
     crystal tool format .

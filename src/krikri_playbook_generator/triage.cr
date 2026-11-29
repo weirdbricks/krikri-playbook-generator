@@ -641,45 +641,33 @@ module KrikriPlaybookGenerator
       playbook ||= parsed["corpus_dir"]?.try(&.as_s?)
       return unless playbook
 
-      mutations = parsed["mutations"]?.try(&.as_a?).try do |entries|
-        entries.compact_map do |entry|
-          entry_hash = entry.as_h?
-          next unless entry_hash
-
-          option = entry_hash["option"]?.try(&.as_s?)
-          kind = entry_hash["kind"]?.try(&.as_s?)
-          MutationEntry.new(option, kind) if option && kind
-        end
-      end || [] of MutationEntry
-
-      error_field = parsed["error"]?
-      errored = error_field ? !error_field.raw.nil? : false
+      mutations = parse_mutations(parsed)
 
       masked_diff = parse_masked_diff(parsed)
-      divergent = parsed["divergent"]?.try(&.as_bool?) || false
+      divergent = bool_field(parsed, "divergent")
       masked_identical, state_divergent, state_signature, state_diff = parse_state_fields(parsed, divergent)
-      check_mode_mutated = parsed["check_mode_mutated"]?.try(&.as_bool?) || false
-      check_mode_diff = parsed["check_mode_diff"]?.try(&.as_s?) || ""
-      leftover_temps = parsed["leftover_temps"]?.try(&.as_s?) || ""
+      check_mode_mutated = bool_field(parsed, "check_mode_mutated")
+      check_mode_diff = string_field(parsed, "check_mode_diff", "")
+      leftover_temps = string_field(parsed, "leftover_temps", "")
 
       ResultLine.new(
         playbook, module_name,
-        parsed["mode"]?.try(&.as_s?) || RunMode::Real.label,
+        string_field(parsed, "mode", RunMode::Real.label),
         parsed["run"]?.try(&.as_i?) || 1,
-        parsed["user"]?.try(&.as_s?) || UserProfile::Root.label,
-        parsed["umask"]?.try(&.as_s?) || DEFAULT_UMASK,
+        string_field(parsed, "user", UserProfile::Root.label),
+        string_field(parsed, "umask", DEFAULT_UMASK),
         parse_hosts(parsed),
-        parsed["limit"]?.try(&.as_s?) || "off",
-        parsed["profile"]?.try(&.as_s?) || "debian",
-        parsed["connection"]?.try(&.as_s?) || "local",
+        string_field(parsed, "limit", "off"),
+        string_field(parsed, "profile", "debian"),
+        string_field(parsed, "connection", "local"),
         parse_env(parsed),
-        parsed["chaos"]?.try(&.as_bool?) || false,
+        bool_field(parsed, "chaos"),
         divergent,
         result_signature(masked_diff, parsed),
-        parsed["ansible_failed"]?.try(&.as_bool?) || false,
+        bool_field(parsed, "ansible_failed"),
         parsed["ansible_error"]?.try(&.as_s?),
         mutations,
-        errored ? error_field.try(&.as_s?) : nil,
+        parse_error(parsed),
         masked_diff,
         masked_identical,
         state_divergent,
@@ -694,9 +682,37 @@ module KrikriPlaybookGenerator
         parse_core_version(parsed),
         parsed["corpus_status"]?.try(&.as_s?),
         parsed["corpus_reason"]?.try(&.as_s?),
-        parsed["corpus_dir"]?.try(&.as_s?) || "",
+        string_field(parsed, "corpus_dir", ""),
         parse_drift_diff(parsed)
       )
+    end
+
+    private def string_field(parsed : Hash(String, JSON::Any), key : String, default : String) : String
+      parsed[key]?.try(&.as_s?) || default
+    end
+
+    private def bool_field(parsed : Hash(String, JSON::Any), key : String) : Bool
+      parsed[key]?.try(&.as_bool?) || false
+    end
+
+    private def parse_mutations(parsed : Hash(String, JSON::Any)) : Array(MutationEntry)
+      parsed["mutations"]?.try(&.as_a?).try do |entries|
+        entries.compact_map do |entry|
+          entry_hash = entry.as_h?
+          next unless entry_hash
+
+          option = entry_hash["option"]?.try(&.as_s?)
+          kind = entry_hash["kind"]?.try(&.as_s?)
+          MutationEntry.new(option, kind) if option && kind
+        end
+      end || [] of MutationEntry
+    end
+
+    # A null error field means the run did not error.
+    private def parse_error(parsed : Hash(String, JSON::Any)) : String?
+      error_field = parsed["error"]?
+      errored = error_field ? !error_field.raw.nil? : false
+      errored ? error_field.try(&.as_s?) : nil
     end
 
     # The ansible-vs-recording diff a `drifted` replay row carries beside the

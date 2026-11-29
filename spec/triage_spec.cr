@@ -251,8 +251,8 @@ module KrikriPlaybookGenerator
 
       findings = Triage.new(dir).report
       assert_equal(3, findings.size)
-      assert_equal(%w[check real real], findings.map { |finding| finding.example.mode }.sort!)
-      assert_equal([1, 1, 2], findings.map { |finding| finding.example.run }.sort!)
+      assert_equal(%w[check real real], findings.map(&.example.mode).sort!)
+      assert_equal([1, 1, 2], findings.map(&.example.run).sort!)
     ensure
       FileUtils.rm_rf(dir) if dir
     end

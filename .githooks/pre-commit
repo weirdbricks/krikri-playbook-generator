@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# ameba must always be clean, no exceptions: the whole repo, not just the
+# staged files, since krikri-loop's mask pass lints whole files and rolls back
+# any change touching a file that already fails.
+# Enabled by `just hooks` (git config core.hooksPath .githooks).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if [ ! -x bin/ameba ]; then
+  crystal build lib/ameba/src/cli.cr -o bin/ameba
+fi
+if ! out=$(bin/ameba --no-color 2>&1); then
+  echo "$out" | tail -40
+  echo "pre-commit: ameba is not clean - fix every finding before committing (no exceptions)." >&2
+  exit 1
+fi

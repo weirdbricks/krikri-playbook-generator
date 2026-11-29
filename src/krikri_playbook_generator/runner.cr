@@ -548,6 +548,31 @@ module KrikriPlaybookGenerator
     def run : Array(PlaybookResult)
       started = Time.utc
       check_reference_backend!
+      check_backend_available!
+
+      # The backend owns the identity question: the shared local host runs
+      # as the invoking account, and Atlantic's VMs are only root.
+      @user_profiles = [UserProfile::Local] if local_backend?
+      @user_profiles = [UserProfile::Root] if @run_on_atlantic
+      @connections = [ConnectionProfile.local] if local_backend? || @run_on_atlantic
+      @planned = planned_rows
+      log_start
+      Dir.mkdir_p(@results_dir)
+      results = Log.phase("runner", "executing #{@playbook_paths.size} playbook(s) (#{backend_label})") do
+        run_on_backend
+      end
+      log("writing results.jsonl + versions.txt")
+      write_results(results)
+      write_versions(started)
+      divergent = results.count(&.divergent?)
+      log("batch complete in #{(Time.utc - started).total_seconds.round(1)}s: " \
+          "#{results.size} comparison(s), " \
+          "#{Log.paint(Log::YELLOW, divergent.to_s)} divergent, " \
+          "#{Log.paint(Log::RED, results.count(&.error).to_s)} errored")
+      results
+    end
+
+    private def check_backend_available! : Nil
       if @run_on_podman && !PodmanBackend.available?
         raise PodmanProvisionError.new("--run-on-podman was requested but `podman` isn't on PATH")
       end
@@ -560,37 +585,20 @@ module KrikriPlaybookGenerator
       if @run_on_mixed && !PodmanBackend.available?
         raise PodmanProvisionError.new("--run-on-mixed was requested but `podman` isn't on PATH")
       end
+    end
 
-      # The backend owns the identity question: the shared local host runs
-      # as the invoking account, and Atlantic's VMs are only root.
-      @user_profiles = [UserProfile::Local] if local_backend?
-      @user_profiles = [UserProfile::Root] if @run_on_atlantic
-      @connections = [ConnectionProfile.local] if local_backend? || @run_on_atlantic
-      @planned = planned_rows
-      log_start
-      Dir.mkdir_p(@results_dir)
-      results = Log.phase("runner", "executing #{@playbook_paths.size} playbook(s) (#{backend_label})") do
-        if @run_on_atlantic
-          run_via_atlantic
-        elsif @run_on_mixed
-          run_via_mixed
-        elsif @run_on_microvm
-          run_via_microvm
-        elsif @run_on_podman
-          run_via_podman
-        else
-          run_locally
-        end
+    private def run_on_backend : Array(PlaybookResult)
+      if @run_on_atlantic
+        run_via_atlantic
+      elsif @run_on_mixed
+        run_via_mixed
+      elsif @run_on_microvm
+        run_via_microvm
+      elsif @run_on_podman
+        run_via_podman
+      else
+        run_locally
       end
-      log("writing results.jsonl + versions.txt")
-      write_results(results)
-      write_versions(started)
-      divergent = results.count(&.divergent?)
-      log("batch complete in #{(Time.utc - started).total_seconds.round(1)}s: " \
-          "#{results.size} comparison(s), " \
-          "#{Log.paint(Log::YELLOW, divergent.to_s)} divergent, " \
-          "#{Log.paint(Log::RED, results.count(&.error).to_s)} errored")
-      results
     end
 
     # A distro-polymorphic playbook contributes one row per host image on
@@ -656,8 +664,8 @@ module KrikriPlaybookGenerator
       MicrovmBackend.cleanup_stale(@microvm_dir)
       backend = MicrovmBackend.new(@krikri_bin, @engine_timeout, @microvm_dir,
         control: @control, diff: @diff)
-      profiles = Hash(String, Array(String)).new do |hash, os|
-        hash[os] = [] of String
+      profiles = Hash(String, Array(String)).new do |hash, os_name|
+        hash[os_name] = [] of String
       end
       paths.each do |path|
         names = load_meta(path).try(&.module_names) || [] of String
@@ -674,21 +682,21 @@ module KrikriPlaybookGenerator
         end
       end
       begin
-        profiles.each_key { |os| backend.provision(os) }
+        profiles.each_key { |os_name| backend.provision(os_name) }
         log("microvm: running #{paths.size} playbook(s) " \
-            "across #{profiles.size} profile(s) (#{profiles.map { |os, batch| "#{os}: #{batch.size}" }.join(", ")})")
-        profiles.flat_map do |os, batch|
+            "across #{profiles.size} profile(s) (#{profiles.map { |os_name, batch| "#{os_name}: #{batch.size}" }.join(", ")})")
+        profiles.flat_map do |os_name, batch|
           Runner.in_parallel(batch, @microvm_parallel) do |path|
             contexts.flat_map do |(user, umask, hosts, limit, connection)|
               @modes.flat_map do |mode|
                 guarded_results(path, mode, user, umask, hosts, limit,
-                  os == "rocky" ? "rocky" : "debian", connection: connection) do
-                  runs = backend.run_playbook(path, os, check: mode.check?, second_run: @second_run,
+                  os_name == "rocky" ? "rocky" : "debian", connection: connection) do
+                  runs = backend.run_playbook(path, os_name, check: mode.check?, second_run: @second_run,
                     user: user, umask: umask, hosts: hosts, env: play_env(path),
                     limit: Options.limit_pattern(limit), include_unreachable: limit != "off",
                     connection: connection)
                   comparison_results(path, mode, runs, user, umask, hosts, limit,
-                    os == "rocky" ? "rocky" : "debian", connection: connection)
+                    os_name == "rocky" ? "rocky" : "debian", connection: connection)
                 end
               end
             end
@@ -697,6 +705,23 @@ module KrikriPlaybookGenerator
       ensure
         backend.teardown
       end
+    end
+
+    # The Atlantic profile one playbook runs on.
+    private def atlantic_profile(path : String) : String
+      meta = load_meta(path)
+      # A generated library/ probe needs no module-specific VM image, so
+      # it rides the generic misc profile instead of failing the batch
+      # for having no `PROFILE_FOR_MODULE` entry.
+      return "misc" if meta.try(&.library?)
+      # doc's own `module` field (and therefore the meta sidecar) is the
+      # short name even when the schema was requested by FQCN; a v2
+      # multi-task playbook needs a profile for EVERY task's module
+      names = meta.try(&.module_names).try(&.map(&.split(".").last)) || [] of String
+      raise AtlanticProvisionError.new("playbook #{File.basename(path)} has no meta module list") if names.empty?
+      missing = names.find { |name| !AtlanticBackend::PROFILE_FOR_MODULE[name]? }
+      raise AtlanticProvisionError.new("playbook #{File.basename(path)} (module #{missing.inspect}) has no Atlantic profile") if missing
+      AtlanticBackend::PROFILE_FOR_MODULE[names.first]
     end
 
     # Groups the batch by Atlantic profile (via each playbook's meta sidecar
@@ -709,22 +734,7 @@ module KrikriPlaybookGenerator
       end
       groups = Hash(String, Array(String)).new
       @playbook_paths.each do |path|
-        meta = load_meta(path)
-        # A generated library/ probe needs no module-specific VM image, so
-        # it rides the generic misc profile instead of failing the batch
-        # for having no `PROFILE_FOR_MODULE` entry.
-        if meta.try(&.library?)
-          (groups["misc"] ||= [] of String) << path
-          next
-        end
-        # doc's own `module` field (and therefore the meta sidecar) is the
-        # short name even when the schema was requested by FQCN; a v2
-        # multi-task playbook needs a profile for EVERY task's module
-        names = meta.try(&.module_names).try(&.map(&.split(".").last)) || [] of String
-        raise AtlanticProvisionError.new("playbook #{File.basename(path)} has no meta module list") if names.empty?
-        missing = names.find { |name| !AtlanticBackend::PROFILE_FOR_MODULE[name]? }
-        raise AtlanticProvisionError.new("playbook #{File.basename(path)} (module #{missing.inspect}) has no Atlantic profile") if missing
-        (groups[AtlanticBackend::PROFILE_FOR_MODULE[names.first]] ||= [] of String) << path
+        (groups[atlantic_profile(path)] ||= [] of String) << path
       end
 
       umask = @umasks.first? || DEFAULT_UMASK
