@@ -15,6 +15,29 @@ module KrikriPlaybookGenerator
       assert_equal(%w[apt copy], SchemaScanner.core_module_names(listing))
     end
 
+    it "lists only ansible.builtin when there are no supported FQCNs" do
+      assert_equal(["ansible.builtin"], SchemaScanner.listing_collections([] of String))
+    end
+
+    it "lists each supported FQCN's collection once, sorted, after ansible.builtin" do
+      assert_equal(
+        ["ansible.builtin", "ansible.posix", "community.general"],
+        SchemaScanner.listing_collections(%w[
+          community.general.sudoers community.general.alternatives
+          ansible.posix.synchronize community.general.sudoers
+        ])
+      )
+    end
+
+    it "ignores supported names with fewer than three parts" do
+      assert_equal(["ansible.builtin"], SchemaScanner.listing_collections(%w[copy community.general]))
+    end
+
+    it "does not duplicate ansible.builtin when a supported FQCN is a core module" do
+      assert_equal(["ansible.builtin"],
+        SchemaScanner.listing_collections(%w[ansible.builtin.copy ansible.builtin.apt]))
+    end
+
     it "scans a real installed core module via ansible-doc" do
       schemas = SchemaScanner.new(["apt"]).scan
       assert_equal(1, schemas.size)

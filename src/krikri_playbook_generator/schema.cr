@@ -57,7 +57,8 @@ module KrikriPlaybookGenerator
   class SchemaScanner
     CONSTRAINT_EXTRACTOR = {{ read_file("#{__DIR__}/scripts/extract_constraints.py") }}
 
-    CORE_PREFIX = "ansible.builtin."
+    CORE_COLLECTION = "ansible.builtin"
+    CORE_PREFIX     = "#{CORE_COLLECTION}."
 
     class ScanError < Exception
     end
@@ -110,7 +111,22 @@ module KrikriPlaybookGenerator
     # uses - the two cannot drift).
     def self.default_module_names(supported : Array(String)? = nil,
                                   warn_missing : Bool = true) : Array(String)
-      names_from_listing(fetch_module_listing, supported || Dependencies.load.supported, warn_missing)
+      sup = supported || Dependencies.load.supported
+      names_from_listing(fetch_module_listing(listing_collections(sup)), sup, warn_missing)
+    end
+
+    # The collections whose module listings a scope needs: ansible.builtin
+    # first, then the unique collection prefix of each supported FQCN (its
+    # first two dot-separated parts). Names with fewer than three parts are
+    # not FQCNs and contribute nothing.
+    def self.listing_collections(supported : Array(String)) : Array(String)
+      collections = supported.compact_map do |fqcn|
+        parts = fqcn.split(".")
+        parts[0, 2].join(".") if parts.size >= 3
+      end
+      collections = collections.uniq!.sort!
+      collections.delete(CORE_COLLECTION)
+      [CORE_COLLECTION] + collections
     end
 
     # krikri's own supported-module set, read from the binary under test
@@ -161,10 +177,38 @@ module KrikriPlaybookGenerator
       "import_playbook",
     }
 
-    def self.fetch_module_listing : JSON::Any
-      result = Cmd.run("ansible-doc", ["--list", "-j", "-t", "module"])
-      raise ScanError.new("ansible-doc --list failed: #{result.stderr}") unless Cmd.success?(result)
-      JSON.parse(result.stdout)
+    # The scope lists one collection at a time rather than the whole install:
+    # an unrelated broken installed collection (google.cloud 14.6.0 crashes
+    # `ansible-doc --list` on ansible-core 2.21) must not fail a scope that
+    # only needs ansible.builtin plus its supported FQCNs. nil keeps the
+    # single global listing, which only --all-modules asks for.
+    def self.fetch_module_listing(collections : Array(String)? = nil) : JSON::Any
+      unless collections
+        result = Cmd.run("ansible-doc", ["--list", "-j", "-t", "module"])
+        raise ScanError.new("ansible-doc --list failed: #{result.stderr}") unless Cmd.success?(result)
+        return JSON.parse(result.stdout)
+      end
+
+      merged = {} of String => JSON::Any
+      collections.each do |collection|
+        result = Cmd.run("ansible-doc", ["--list", "-j", "-t", "module", collection])
+        listing = Cmd.success?(result) ? parse_listing_hash(result.stdout) : nil
+        if listing.nil?
+          if collection == CORE_COLLECTION
+            raise ScanError.new("ansible-doc --list #{CORE_COLLECTION} failed: #{result.stderr}")
+          end
+          STDERR.puts "warning: ansible-doc --list #{collection} failed; skipping its modules"
+          next
+        end
+        listing.each { |name, doc| merged[name] = doc }
+      end
+      JSON::Any.new(merged)
+    end
+
+    private def self.parse_listing_hash(stdout : String) : Hash(String, JSON::Any)?
+      JSON.parse(stdout).as_h?
+    rescue JSON::ParseException
+      nil
     end
 
     def self.names_from_listing(listing : JSON::Any, supported : Array(String)?,
@@ -191,9 +235,12 @@ module KrikriPlaybookGenerator
     end
 
     private def discover_module_names : Array(String)
-      listing = self.class.fetch_module_listing
-      return listing.as_h.keys.sort! if @all_modules
+      if @all_modules
+        return self.class.fetch_module_listing.as_h.keys.sort!
+      end
 
+      supported = @supported_community || [] of String
+      listing = self.class.fetch_module_listing(self.class.listing_collections(supported))
       self.class.names_from_listing(listing, @supported_community)
     end
 
