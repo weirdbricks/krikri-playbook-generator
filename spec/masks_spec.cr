@@ -384,6 +384,46 @@ module KrikriPlaybookGenerator
       assert(ByteDiff.mask(other).includes?(%("rc": 255)))
     end
 
+    it "collapses a repeated rsync dial-failure summary block, and nothing else" do
+      block = ->(reason : String, code : Int32) {
+        "[ERROR]: Task failed: Module failed: ssh: Could not resolve hostname h: Name or service not known\n" \
+        "rsync: connection unexpectedly closed (0 bytes received so far) [sender]\n" \
+        "rsync error: #{reason} (code #{code}) at io.c(285) [sender=3.5.0]\n" \
+        "\n" \
+        "Origin: /work/play.yml:22:7\n" \
+        "\n" \
+        "20     kpg_expr_value: '{{ ''abc-123'' | regex_replace(''([a-z]+)-(\\d+)'', ''\\2-\\1'') }}'\n" \
+        "21   tasks:\n" \
+        "22     - name: 'Synchronize #23.0'\n" \
+        "         ^ column 7\n" \
+        "\n"
+      }
+      item = ->(name : String, reason : String, code : Int32) {
+        %(failed: [t -> t2] (item=/x/#{name}) => {"changed": false, "msg": "ssh: Could not resolve hostname h: Name or service not known\\r\\nrsync error: #{reason} (code #{code}) at io.c(285) [sender=3.5.0]\\n", "rc": #{code}}\n)
+      }
+      first = block.call("error in rsync protocol data stream", 12)
+      second = block.call("unexplained error", 255)
+      tail = "...ignoring\n"
+      one = first + item.call("a", "error in rsync protocol data stream", 12) +
+            item.call("b", "error in rsync protocol data stream", 12) + tail
+      two = first + item.call("a", "error in rsync protocol data stream", 12) +
+            item.call("b", "error in rsync protocol data stream", 12) + second + tail
+
+      assert_equal(ByteDiff.mask(one), ByteDiff.mask(two))
+      assert_equal(1, ByteDiff.mask(two).scan("[ERROR]: Task failed").size)
+      assert(ByteDiff.mask(two).includes?(%(item=/x/b)))
+      assert(ByteDiff.mask(two).includes?("^ column 7"))
+
+      # a repeated summary whose origin or message differs is not the same block
+      other_origin = two.sub("Origin: /work/play.yml:22:7", "Origin: /work/play.yml:99:7")
+      refute_equal(ByteDiff.mask(two), ByteDiff.mask(other_origin))
+      # an identical summary of a different error, or a different rsync message, stays
+      plain = "[ERROR]: Task failed: Module failed: Something else\n\nOrigin: /work/play.yml:22:7\n\n22     - name: x\n         ^ column 7\n\n"
+      refute_equal(ByteDiff.mask(plain + plain), ByteDiff.mask(plain))
+      code23 = block.call("some files could not be transferred", 23)
+      refute_equal(ByteDiff.mask(code23 + code23), ByteDiff.mask(code23))
+    end
+
     it "still gives different signatures to unsupported-parameter errors that differ elsewhere" do
       line = ->(mod : String, names : String) {
         "Unsupported parameters for #{mod} module: #{names}. " \

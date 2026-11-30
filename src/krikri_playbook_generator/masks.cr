@@ -181,6 +181,34 @@ module KrikriPlaybookGenerator
         "raw",
       },
       {
+        Regex.new(
+          "(^\\[ERROR\\]: Task failed: Module failed: ssh: Could not resolve hostname [^\\n]*\\n" \
+          "rsync: connection unexpectedly closed \\(0 bytes received so far\\) \\[sender\\]\\n" \
+          "rsync error: <RSYNC-SSH-RACE> at io\\.c\\(\\d+\\) \\[sender=[0-9.]+\\]\\n" \
+          "\\n" \
+          "Origin: [^\\n]*\\n" \
+          "\\n" \
+          "(?:[^\\n]*\\n)*?" \
+          "[^\\n]*\\^ column \\d+\\n" \
+          "\\n)" \
+          "((?:(?!\\[ERROR\\]: Task failed)[\\s\\S])*?)\\1",
+          Regex::Options::MULTILINE),
+        "\\1\\2",
+        "the same rsync ssh-resolve race, one level up: ansible prints a `[ERROR]: " \
+        "Task failed:` summary block once per DISTINCT error message in a task, and " \
+        "the race above makes the rsync message flip between its two codes for " \
+        "arbitrary loop items, so the number of summary blocks and where they sit " \
+        "relative to the per-item `failed:` lines vary per execution (a control run " \
+        "of real ansible on two fresh hosts printed 6 blocks on one and 5 on the " \
+        "other; a check-mode pair printed 4 and 3). Runs after the two entries " \
+        "above so the block text is already canonical; a later byte-identical copy " \
+        "of that exact summary block is dropped, while the first is kept and the " \
+        "intervening per-item results are still compared. Anchored on the " \
+        "ssh-resolve/rsync dial text and the origin block, so any other `[ERROR]` " \
+        "summary, another rsync message or version, or a missing first block stays a " \
+        "gap",
+      },
+      {
         Regex.new("^port\\t(?:added|removed)\\t/proc/net/udp\\t00000000:[89A-F][0-9A-F]{3}\\n?", Regex::Options::MULTILINE),
         "",
         "the host-state oracle lists the guest's own bound sockets (/proc/net/udp), " \
