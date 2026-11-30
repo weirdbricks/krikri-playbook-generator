@@ -125,6 +125,17 @@ module KrikriPlaybookGenerator
       assert_equal(untouched, ByteDiff.mask(untouched))
     end
 
+    it "masks assemble's staged temp file at the end of a diff header too" do
+      a = "--- before: /tmp/kpg-work/dest-0400.txt\n+++ after: /root/.ansible/tmp/ansible-local-62kea_at1d/tmpo6k3wqta\n"
+      b = "--- before: /tmp/kpg-work/dest-0400.txt\n+++ after: /root/.ansible/tmp/ansible-local-62qnbs66b5/tmps8sriwdm\n"
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?("+++ after: /root/.ansible/tmp/ansible-local-<RND>/tmp<RND>\n"))
+
+      # the before path and a text file name beside the staging dir stay raw
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("/tmp/kpg-work/dest-0400.txt", "/tmp/kpg-work/other.txt")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("ansible-local-62kea_at1d/tmpo6k3wqta", "ansible-local-62kea_at1d/frag-one.txt")))
+    end
+
     it "masks the random container hostname in missing_required_lib messages only" do
       a = "Failed to import the required Python library (libselinux-python) on 390f31e8df6a's Python /usr/bin/python3.13.\n"
       b = "Failed to import the required Python library (libselinux-python) on f8fe8308b659's Python /usr/bin/python3.13.\n"
