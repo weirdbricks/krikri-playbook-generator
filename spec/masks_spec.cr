@@ -188,6 +188,23 @@ module KrikriPlaybookGenerator
       assert_equal(fixed, ByteDiff.mask(fixed))
     end
 
+    it "masks a whole-second atime/mtime on the diff's before side, and nothing else" do
+      a = %(--- before\n+++ after\n@@ -1,6 +1,6 @@\n {\n-    "atime": 1796003645.0,\n+    "atime": 1796003730.92307,\n     "path": "/tmp/kpg-work/dest-0444.txt",\n}\n)
+      b = %(--- before\n+++ after\n@@ -1,6 +1,6 @@\n {\n-    "atime": 1796003728.0,\n+    "atime": 1796003734.099065,\n     "path": "/tmp/kpg-work/dest-0444.txt",\n}\n)
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?(%(-    "atime": <EPOCH-FLOAT>,)))
+      assert(ByteDiff.mask(a).includes?(%(+    "atime": <EPOCH-FLOAT>)))
+      # the neighbouring fields and the key name itself still differentiate
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("/tmp/kpg-work/dest-0444.txt", "/tmp/kpg-work/dest-0400.txt")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("atime", "ctime")))
+      # an explicit whole-second modification_time on the after side stays raw
+      fixed = %(+    "mtime": 1700000000.0,\n)
+      assert_equal(fixed, ByteDiff.mask(fixed))
+      # a whole-second value in a JSON result (no diff marker) stays raw too
+      result = %("atime": 1700000000.0, "path": "/tmp/x"}\n)
+      assert_equal(result, ByteDiff.mask(result))
+    end
+
     it "does not mask short numbers that carry real meaning" do
       text = "rc=2 changed=1 port=22\n"
       assert_equal(text, ByteDiff.mask(text))

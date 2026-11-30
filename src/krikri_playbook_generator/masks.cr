@@ -185,6 +185,18 @@ module KrikriPlaybookGenerator
         "raw, so an engine that fails to apply it is still a gap, and the key itself " \
         "must still be present on both sides",
       },
+      {
+        Regex.new("^(-\\s*\"(?:atime|mtime)\": )\\d{10}\\.0+(?=,?$)", Regex::Options::MULTILINE),
+        "\\1<EPOCH-FLOAT>",
+        "the same raw os.stat values as the float mask above, but whole-second: a file " \
+        "nobody has read since it was written at a whole second reports an atime/mtime " \
+        "whose fraction is zero, and the before side of a file/touch diff then prints a " \
+        "whole-second float. A control run of real ansible on both fresh containers " \
+        "diverges on exactly that before-line (issue #2048, signature d74228a86413), so " \
+        "no engine can match it. Masked only on the diff's before (`-`) lines - a " \
+        "whole-second value on the `+` side is what an explicit modification_time " \
+        "leaves behind, and stays raw so a failed application is still a gap",
+      },
     ]
 
     def self.mask(text : String) : String
