@@ -44,7 +44,7 @@ module KrikriPlaybookGenerator
 
     def self.phase(component : String, label : String, &)
       started_mono = Time.instant
-      started_clock = Time.utc.to_s("%H:%M:%S")
+      started_clock = Time.local.to_s("%H:%M:%S")
       info(component, "#{label} ...")
       result = yield
       elapsed = ((Time.instant - started_mono).total_seconds).round(1)
