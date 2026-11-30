@@ -138,6 +138,23 @@ module KrikriPlaybookGenerator
         "krikri-role-tester's http-date mask",
       },
       {
+        Regex.new("^(?:file|hash)\\t(?:added|removed)\\t[^\\n]*?/\\.ansible_async/j\\d+(?:\\.\\d+)*$\\n?", Regex::Options::MULTILINE),
+        "",
+        "gather_facts' parallel path drops one async job bookkeeping file under " \
+        "`$HOME/.ansible_async` per run - a `j<epoch>.<pid>` name holding that " \
+        "task's fact JSON - so its path, size and sha256 are per-run values no " \
+        "engine can repeat: a control run of real ansible on two fresh containers " \
+        "diverged on exactly this `file`+`hash` added pair (issue #2081, " \
+        "signature 9b6901ec1080), and the same class is already pruned from the " \
+        "snapshot as `$HOME/.ansible`. The whole change line is dropped because " \
+        "every field of it derives from the random name. Only a `file`/`hash` " \
+        "added/removed change whose path ENDS in `/.ansible_async/j<digits>" \
+        "[.<digits>]` is dropped - another file, another name shape, another " \
+        "directory, or a `changed` entry stays raw, and results.jsonl's " \
+        "`state_changes` keeps the unmasked evidence. Documented blind spot: a " \
+        "one-sided leftover under that exact name shape is masked too",
+      },
+      {
         Regex.new("\\b\\d{13,}\\b"),
         "N",
         "long digit runs are epoch-millis/nonce-class values (task IDs, temp suffixes) " \

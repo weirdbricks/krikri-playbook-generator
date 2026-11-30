@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "../src/krikri_playbook_generator/fixtures"
 require "../src/krikri_playbook_generator/masks"
 
 module KrikriPlaybookGenerator
@@ -235,6 +236,30 @@ module KrikriPlaybookGenerator
       ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
       # udp6 stays out of this mask too (the long-digit-run mask owns its zeros).
       assert(ByteDiff.mask("port\tadded\t/proc/net/udp6\t0000C0FE00000000FF005450563412FE:C1A2\n").includes?("udp6"))
+    end
+
+    it "drops real ansible's per-run async job bookkeeping file from a state change" do
+      a_file = "file\tadded\tf\t0\t0\t644\t9197\t/root/.ansible_async/j112464174112.91\n"
+      b_file = "file\tadded\tf\t0\t0\t644\t6773\t/root/.ansible_async/j145821284671.3414898\n"
+      assert_equal("", ByteDiff.mask(a_file))
+      assert_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file))
+
+      a_hash = "hash\tadded\tb843e21697fcac013540a800db640ef3d283f115d485f5a6986fd9082b2ebd20  /root/.ansible_async/j112464174112.91\n"
+      b_hash = "hash\tadded\tfa246602965d7339b45a42dd65b0ffeb3f7409f1f75f26e4ce63de67d490518b  /root/.ansible_async/j145821284671.3414898\n"
+      assert_equal("", ByteDiff.mask(a_hash))
+      assert_equal(ByteDiff.mask(a_hash), ByteDiff.mask(b_hash))
+    end
+
+    it "leaves other state changes raw, including paths next to the async job files" do
+      [
+        "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/retry.count\n",
+        "hash\tadded\t1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2  /tmp/kpg-work/retry.count\n",
+        "file\tadded\tf\t0\t0\t644\t2\t/root/.ansible_async2/j112464174112.91\n",
+        "file\tadded\tf\t0\t0\t644\t2\t/root/.ansible_async/other.txt\n",
+        "file\tadded\tf\t0\t0\t644\t2\t/root/.ansible_async/j112464174112.91.bak\n",
+        "file\tchanged\tf\t0\t0\t644\t2\t/root/.ansible_async/j112464174112.91\tf\t0\t0\t644\t3\t/root/.ansible_async/j112464174113.92\n",
+        "package\tadded\tcurl\t1.2\n",
+      ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
     end
 
     it "produces an empty diff for identical text and +/- lines for differences" do
