@@ -6,3 +6,6 @@ require "minitest/autorun"
 # variable sets it itself (log_spec, table_spec).
 ENV.delete("KRIKRI_FORCE_COLOR")
 ENV.delete("NO_COLOR")
+
+# Runner specs on the local backend must not try to create /opt/kpg-fixtures.
+KrikriPlaybookGenerator::Fixtures.seed_local_enabled = false

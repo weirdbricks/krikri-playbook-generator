@@ -606,7 +606,13 @@ module KrikriPlaybookGenerator
     # requirement - a machine where /opt isn't writable just sees the
     # corresponding warning, and podman runs (the byte-parity path) are
     # unaffected.
+    # Off in the spec suite: runner specs use the local backend, and on a
+    # machine where /opt isn't writable every one of them printed the warning
+    # into krikri-loop's mask-verify output.
+    class_property? seed_local_enabled : Bool = true
+
     def self.seed_local : Nil
+      return unless seed_local_enabled?
       result = Cmd.run("bash", ["-c", SEED_SCRIPT], timeout: 60.0)
       unless Cmd.success?(result)
         STDERR.puts "warning: couldn't seed local fixtures (#{result.stderr.strip}): local runs may fail on path-typed options"
