@@ -173,6 +173,18 @@ module KrikriPlaybookGenerator
         "sockets. The results' own `state_changes` stays raw, so a suspicious mask " \
         "can still be diagnosed from the evidence",
       },
+      {
+        Regex.new("(\"(?:atime|mtime)\": )\\d{10}\\.\\d*[1-9]\\d*"),
+        "\\1<EPOCH-FLOAT>",
+        "ansible's file/stat `--diff` prints atime/mtime as float epoch seconds read " \
+        "straight from os.stat, and the two engines touch the file at different " \
+        "wall-clock moments on their own fresh containers, so the value can never " \
+        "match by construction (a control run of real ansible on both sides diverges " \
+        "on exactly these lines). Only the float VALUE is masked, anchored on its key: " \
+        "a whole-second value - what an explicit modification_time leaves behind - stays " \
+        "raw, so an engine that fails to apply it is still a gap, and the key itself " \
+        "must still be present on both sides",
+      },
     ]
 
     def self.mask(text : String) : String

@@ -173,6 +173,21 @@ module KrikriPlaybookGenerator
       assert_equal(other_key, ByteDiff.mask(other_key))
     end
 
+    it "masks the atime/mtime float epoch of a file diff, and nothing else" do
+      a = %(@@ -1,4 +1,4 @@\n--    "atime": 1796003380.0599098,\n--    "mtime": 1796003380.0599098,\n+-    "atime": 1796003383.4079587,\n+-    "mtime": 1796003383.4079587,\n      "path": "51",\n)
+      b = %(@@ -1,4 +1,4 @@\n--    "atime": 1796003391.0620244,\n--    "mtime": 1796003391.0620244,\n+-    "atime": 1796003399.408637,\n+-    "mtime": 1796003399.408637,\n      "path": "51",\n)
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?(%("atime": <EPOCH-FLOAT>)))
+      assert(ByteDiff.mask(a).includes?(%("mtime": <EPOCH-FLOAT>)))
+      # the neighbouring fields and the key name itself still differentiate
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(%("path": "51"), %("path": "52"))))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("atime", "ctime")))
+      # an explicit modification_time's whole-second value stays raw, so an
+      # engine that failed to apply it is still visible as a gap
+      fixed = %("mtime": 1700000000.0,\n)
+      assert_equal(fixed, ByteDiff.mask(fixed))
+    end
+
     it "does not mask short numbers that carry real meaning" do
       text = "rc=2 changed=1 port=22\n"
       assert_equal(text, ByteDiff.mask(text))
