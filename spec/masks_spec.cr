@@ -355,6 +355,35 @@ module KrikriPlaybookGenerator
       assert_equal(ByteDiff.signature(diff_a), ByteDiff.signature(diff_b))
     end
 
+    it "masks rsync's race-dependent ssh-resolve error, and nothing else" do
+      unexplained = "rsync error: unexplained error (code 255) at io.c(285) [sender=3.5.0]\n"
+      protocol = "rsync error: error in rsync protocol data stream (code 12) at io.c(285) [sender=3.5.0]\n"
+      assert_equal(ByteDiff.mask(unexplained), ByteDiff.mask(protocol))
+      assert(ByteDiff.mask(unexplained).includes?("rsync error: <RSYNC-SSH-RACE> at io.c(285) [sender=3.5.0]"))
+
+      # a different code, another rsync error or another rsync version must still differ
+      refute_equal(ByteDiff.mask(unexplained), ByteDiff.mask(unexplained.sub("(code 255)", "(code 23)")))
+      refute_equal(ByteDiff.mask(unexplained), ByteDiff.mask(unexplained.sub("unexplained error", "some files could not be transferred")))
+      refute_equal(ByteDiff.mask(unexplained), ByteDiff.mask(unexplained.sub("sender=3.5.0", "sender=3.2.7")))
+    end
+
+    it "masks the matching rc inside a synchronize failure's JSON, and nothing else" do
+      line = ->(reason : String, code : Int32) {
+        %(failed: [t -> t2] (item=/x) => {"changed": false, "msg": "ssh: Could not resolve hostname h: Name or service not known\\r\\nrsync error: #{reason} (code #{code}) at io.c(285) [sender=3.5.0]\\n", "rc": #{code}}\n)
+      }
+      a = line.call("unexplained error", 255)
+      b = line.call("error in rsync protocol data stream", 12)
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?(%("rc": <RSYNC-SSH-RACE>})))
+      assert(ByteDiff.mask(a).includes?("ssh: Could not resolve hostname h"))
+
+      # an rc that does not belong to the rsync message stays raw
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(%("rc": 255}), %("rc": 23}))))
+      # an rc elsewhere in the output is untouched
+      other = %(fatal: [t]: FAILED! => {"msg": "The command exited with a non-zero return code.", "rc": 255}\n)
+      assert(ByteDiff.mask(other).includes?(%("rc": 255)))
+    end
+
     it "still gives different signatures to unsupported-parameter errors that differ elsewhere" do
       line = ->(mod : String, names : String) {
         "Unsupported parameters for #{mod} module: #{names}. " \

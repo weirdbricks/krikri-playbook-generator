@@ -158,6 +158,29 @@ module KrikriPlaybookGenerator
         "stdout (the actual package lines) must still match",
       },
       {
+        Regex.new("(rsync error: )(?:unexplained error \\(code 255\\)|error in rsync protocol data stream \\(code 12\\))"),
+        "\\1<RSYNC-SSH-RACE>",
+        "ansible.posix.synchronize runs rsync against an unresolvable ssh host; its " \
+        "child ssh exits at once, and whether rsync reports the child's exit " \
+        "(`unexplained error (code 255)`) or its own protocol-stream break " \
+        "(`error in rsync protocol data stream (code 12)`) depends on which it " \
+        "notices first - a race inside rsync, not an engine difference. A control " \
+        "run of real ansible against two fresh containers diverged on exactly this " \
+        "line. Only that reason-and-code pair is masked: the `at io.c(285) " \
+        "[sender=<version>]` tail stays raw, so a different rsync message or version " \
+        "is still a gap",
+      },
+      {
+        Regex.new("(rsync error: <RSYNC-SSH-RACE> at io\\.c\\(\\d+\\) \\[sender=[0-9.]+\\]\\\\n\", \"rc\": )(?:255|12)"),
+        "\\1<RSYNC-SSH-RACE>",
+        "the same rsync ssh-resolve race: a failed loop item's JSON result echoes the " \
+        "race-dependent message inside `msg` and its matching `rc`, the latter left " \
+        "unmasked by the entry above. Anchored on the masked rsync message plus the " \
+        "unchanged sender tail, so only that `rc` is masked - an `rc` on any other " \
+        "result, or a mismatch between the message's code and the result's rc, stays " \
+        "raw",
+      },
+      {
         Regex.new("^port\\t(?:added|removed)\\t/proc/net/udp\\t00000000:[89A-F][0-9A-F]{3}\\n?", Regex::Options::MULTILINE),
         "",
         "the host-state oracle lists the guest's own bound sockets (/proc/net/udp), " \
