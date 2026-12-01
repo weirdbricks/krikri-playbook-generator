@@ -74,6 +74,18 @@ module KrikriPlaybookGenerator
     # SNAPSHOT_TEMPLATE) instead of by the generic scan.
     VERSIONLOCK = "/etc/dnf/plugins/versionlock.list"
 
+    # The second file class whose raw bytes can never match across runs: the
+    # crontab spool. Debian's `crontab <file>` (cron package) prefixes the spool
+    # file it installs with `# (<temp file> installed on <date>)`, naming the
+    # module's own mkstemp temp file and the install moment, so the spool's
+    # sha256 differs between two runs of the SAME engine at identical job
+    # content (issue #2159: a control run of real ansible on both sides
+    # diverged on exactly that hash line while the `file` line - type, owner,
+    # mode, size - matched). Spool files are hashed with only that install
+    # header stripped (see SNAPSHOT_TEMPLATE), so the job content a module
+    # wrote is still compared.
+    CRONTAB_ROOT = "/var/spool/cron"
+
     # Transport bookkeeping the SSH connection profile makes each engine
     # write on its own controller: krikri's SSH ControlMaster socket dir
     # under /tmp (matched by `.krikri-playbook-*` in TEMP_PATTERNS but not
@@ -119,6 +131,7 @@ module KrikriPlaybookGenerator
           find "$root" -xdev \( EXCLUDE_PREDICATE \) -prune -o \
             \( TEMP_PREDICATE \) -prune -o \
             -path KPG_VERSIONLOCK -prune -o \
+            -path KPG_CRONTAB_ROOT -prune -o \
             -type f -size -1048576c -exec sha256sum {} + 2>/dev/null
         done
         # dnf's versionlock plugin stamps WHEN it locked each package into the file
@@ -129,6 +142,18 @@ module KrikriPlaybookGenerator
         # path the generic hash scan above skips.
         if [ -f KPG_VERSIONLOCK ]; then
           printf '%s  %s\n' "$(sed '/^[[:space:]]*#/d' KPG_VERSIONLOCK | sha256sum | cut -d' ' -f1)" KPG_VERSIONLOCK
+        fi
+        # `crontab <file>` installs the spool file with a `# (<temp file>
+        # installed on <date>)` header, so its raw sha256 carries a random
+        # temp name and an install timestamp and differs between runs at
+        # identical content; hash the spool with only that header line
+        # stripped, so the job/variable lines a module wrote are still
+        # compared. Second path class the generic hash scan above skips.
+        if [ -d KPG_CRONTAB_ROOT ]; then
+          find KPG_CRONTAB_ROOT -xdev -type f -size -1048576c 2>/dev/null |
+            while IFS= read -r kpg_crontab; do
+              printf '%s  %s\n' "$(sed '/^# (.* installed on .*)$/d' "$kpg_crontab" | sha256sum | cut -d' ' -f1)" "$kpg_crontab"
+            done
         fi
       } | LC_ALL=C sort
       printf '#temps\n'
@@ -152,6 +177,7 @@ module KrikriPlaybookGenerator
       .gsub("KPG_ROOTS", ROOTS.join(" "))
       .gsub("KPG_TEMP_ROOTS", TEMP_ROOTS.join(" "))
       .gsub("KPG_VERSIONLOCK", VERSIONLOCK)
+      .gsub("KPG_CRONTAB_ROOT", CRONTAB_ROOT)
       .gsub("EXCLUDE_PREDICATE", EXCLUDE_PREDICATE)
       .gsub("TEMP_PREDICATE", TEMP_PREDICATE)
 
