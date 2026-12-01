@@ -286,6 +286,31 @@ module KrikriPlaybookGenerator
       ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
     end
 
+    it "masks subversion's per-image wc.db hash, and nothing else" do
+      a = "hash\tadded\tbd27867d05647b84ebf18d4423e8a73ecd77eda7ff299ab5bda9fd489fc5e423  /tmp/kpg-work/svnco/.svn/wc.db\n"
+      b = "hash\tadded\t4b9b79768986dc66260cd9a26e3d4caa84215a3beb96e05e9d92ea3ed983ddb7  /tmp/kpg-work/svnco/.svn/wc.db\n"
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?("/tmp/kpg-work/svnco/.svn/wc.db"))
+      assert(ByteDiff.mask(a).includes?("hash\tadded\t<SVN-WC-DB-HASH>"))
+
+      [
+        "hash\tadded\ta1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  /tmp/kpg-work/svnco/.svn/wc.db-journal\n",
+        "hash\tadded\ta1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  /tmp/kpg-work/svnco/.svn/entries\n",
+        "hash\tadded\t1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2  /tmp/kpg-work/retry.count\n",
+      ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
+
+      # a changed pair masks both digests but keeps both paths and the marker
+      changed = "hash\tchanged\tbd27867d05647b84ebf18d4423e8a73ecd77eda7ff299ab5bda9fd489fc5e423  /tmp/kpg-work/svnco/.svn/wc.db\t4b9b79768986dc66260cd9a26e3d4caa84215a3beb96e05e9d92ea3ed983ddb7  /tmp/kpg-work/svnco/.svn/wc.db\n"
+      masked = ByteDiff.mask(changed)
+      assert(masked.includes?("hash\tchanged\t<SVN-WC-DB-HASH>  /tmp/kpg-work/svnco/.svn/wc.db\t<SVN-WC-DB-HASH>  /tmp/kpg-work/svnco/.svn/wc.db"))
+
+      # the file line is a different field: only its size is compared, so a
+      # size difference must still surface after masking
+      refute_equal(
+        ByteDiff.mask("file\tadded\tf\t0\t0\t644\t122880\t/tmp/kpg-work/svnco/.svn/wc.db\n"),
+        ByteDiff.mask("file\tadded\tf\t0\t0\t644\t122881\t/tmp/kpg-work/svnco/.svn/wc.db\n"))
+    end
+
     it "produces an empty diff for identical text and +/- lines for differences" do
       assert_equal("", ByteDiff.unified("same\nlines\n", "same\nlines\n"))
 

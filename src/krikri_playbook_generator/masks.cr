@@ -170,6 +170,22 @@ module KrikriPlaybookGenerator
         "one-sided leftover under that exact name shape is masked too",
       },
       {
+        Regex.new("\\b[0-9a-f]{64}(?=  \\S*/\\.svn/wc\\.db(?:\\t|\\n|\\z))"),
+        "<SVN-WC-DB-HASH>",
+        "subversion's working-copy database `.svn/wc.db` embeds the repository UUID, and " \
+        "the fixture repo is created separately in each engine image (`svnadmin create` " \
+        "picks a random UUID), so the file's sha256 can never match across the two " \
+        "engines even though the checkout itself is identical: two checkouts of ONE " \
+        "repo in a container hash equal, two repos with different UUIDs do not (issue " \
+        "#2124, signature 732c83c06a30; a control run of real ansible on both sides is " \
+        "clean because both start from the same seeded image). Only the 64-hex digest " \
+        "immediately before a `  <path>/.svn/wc.db` path is masked: the `file` line " \
+        "(type/mode/size), the `hash\\tadded|removed|changed` marker and the path keep " \
+        "their meaning, and wc.db-journal or any other file stays raw. Documented blind " \
+        "spot: a real wc.db content difference at this path is invisible - the " \
+        "checkout's user-visible result is still compared through stdout and recap",
+      },
+      {
         Regex.new("\\b\\d{13,}\\b"),
         "N",
         "long digit runs are epoch-millis/nonce-class values (task IDs, temp suffixes) " \
