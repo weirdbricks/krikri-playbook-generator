@@ -70,6 +70,30 @@ module KrikriPlaybookGenerator
       refute_equal(ByteDiff.mask(a), ByteDiff.mask(b.sub("/30/", "/31/")))
     end
 
+    it "masks the random mkstemp name of a tempfile's state change, and nothing else" do
+      a_file = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/ansible.awr66xzg.tmp\n"
+      b_file = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/ansible.modpmene.tmp\n"
+      assert_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file))
+      assert_includes(ByteDiff.mask(a_file), "/tmp/kpg-work/ansible.<RND>.tmp")
+
+      a_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/ansible.awr66xzg.tmp\n"
+      b_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/ansible.modpmene.tmp\n"
+      assert_equal(ByteDiff.mask(a_hash), ByteDiff.mask(b_hash))
+
+      # a different directory, size, suffix or hash is a real difference
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub("/tmp/kpg-work/", "/tmp/elsewhere/")))
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub("\t0\t/tmp", "\t1\t/tmp")))
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub(".tmp", ".cfg")))
+      refute_equal(ByteDiff.mask(a_hash), ByteDiff.mask(b_hash.sub("e3b0", "e3b1")))
+      # a file only one engine created stays a divergent line
+      refute_equal("", ByteDiff.mask(a_file))
+      # a path component that is not the mkstemp shape is untouched
+      [
+        "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/ansible.txt\n",
+        "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/ansible.builtin.tempfile\n",
+      ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
+    end
+
     it "masks which wrong-typed string option include_role reports first (random set order)" do
       a = %([ERROR]: Expected a string for tasks_from but got <class 'x'> instead\n)
       b = %([ERROR]: Expected a string for vars_from but got <class 'x'> instead\n)

@@ -130,6 +130,21 @@ module KrikriPlaybookGenerator
         "starts with a non-[a-z0-9_] character such as `.`) or the closing quote",
       },
       {
+        Regex.new("(/)ansible\\.([a-z0-9_]{8})(?=\\.[a-z0-9]+(?:\\t|\\n|\\z))"),
+        "\\1ansible.<RND>",
+        "the same tempfile mkstemp random characters, seen by the STATE oracle instead " \
+        "of in an error message: the module leaves the file on disk, and the host-state " \
+        "change line names it by absolute path (the file-then-hash added pair for " \
+        "`/tmp/kpg-work/ansible.<8 chars>.tmp`), so two engines' runs " \
+        "can never agree on the name. A control run of real ansible against two fresh " \
+        "containers diverged on exactly that file+hash pair (issue #2125, signature " \
+        "9b6901ec1080; the same class as #2081's async job name). Only the 8 random " \
+        "characters of a path component named `ansible.` that carries a suffix are " \
+        "masked: the directory, the `ansible.` prefix, the suffix and every other field " \
+        "(type/mode/size/sha) stay raw, so a file the other engine did not create, " \
+        "another prefix or suffix, or a missing suffix is still a gap",
+      },
+      {
         Regex.new("(\"date\": \")(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \\d\\d (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{4} \\d\\d:\\d\\d:\\d\\d GMT\""),
         "\\1<TIME>\"",
         "uri's result echoes the HTTP response's Date header, stamped by the server at " \
