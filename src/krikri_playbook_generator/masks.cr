@@ -300,6 +300,24 @@ module KrikriPlaybookGenerator
         "whole-second value on the `+` side is what an explicit modification_time " \
         "leaves behind, and stays raw so a failed application is still a gap",
       },
+      {
+        Regex.new("^(-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI)[A-Za-z0-9+/]{43}( kpg)$", Regex::Options::MULTILINE),
+        "\\1<RND-KEY>\\2",
+        "the fixture seed script (Fixtures::SSH_SCRIPT) generates the SSH profile's " \
+        "keypair with `ssh-keygen -t ed25519 -C kpg` SEPARATELY inside each engine's " \
+        "template container, and each image bakes its own key into " \
+        "`/root/.ssh/authorized_keys`, so the two engines' fresh hosts can never share " \
+        "that key (issue #2135: the check-mode authorized_key exclusive diff's before " \
+        "side printed each container's own seeded key, e.g. `...IMjzuViF...` vs " \
+        "`...IGrqzZHk...`, both comment `kpg`). Only the 43 random base64 characters " \
+        "are masked: the `ssh-ed25519` type, the fixed key-header prefix and the " \
+        "fixture's ` kpg` comment stay raw, and the mask is anchored on the diff's " \
+        "before (`-`) line so the written key on the `+` side is still compared (a " \
+        "differing written key, comment or key type is still a gap). Documented blind " \
+        "spot: a difference only in the REMOVAL set (one engine fails to remove the " \
+        "seeded line while the other removes it) is masked too, because the removed " \
+        "key material is exactly what is random here",
+      },
     ]
 
     def self.mask(text : String) : String

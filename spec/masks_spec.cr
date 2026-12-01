@@ -241,6 +241,31 @@ module KrikriPlaybookGenerator
       assert_equal(result, ByteDiff.mask(result))
     end
 
+    it "masks the per-image seeded ed25519 key on a check-mode authorized_key diff's before side" do
+      a = %(--- before: /root/.ssh/authorized_keys\n+++ after: /root/.ssh/authorized_keys\n@@ -1 +1 @@\n-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMjzuViF9f+gZAPNQlBr7nJu2KBcGWzYTUPzD9ZPexIv kpg\n+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl xtmceh\n)
+      b = %(--- before: /root/.ssh/authorized_keys\n+++ after: /root/.ssh/authorized_keys\n@@ -1 +1 @@\n-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGrqzZHkIk4byVmUXM66HqNB7sLrfD3EZlBp+VkLrLkQ kpg\n+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl xtmceh\n)
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?("-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI<RND-KEY> kpg"))
+
+      # the written key on the after side, the comment, the key type and the
+      # diff header must still differentiate
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("xtmceh", "kpg")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(
+        "+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+        "+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGrqzZHkIk4byVmUXM66HqNB7sLrfD3EZlBp+VkLrLkQ")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("-ssh-ed25519", "-ssh-rsa")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("/root/.ssh/authorized_keys", "/home/kpg/.ssh/authorized_keys")))
+
+      # another comment, a missing comment or an ed25519 key outside a diff
+      # body stays raw
+      assert(ByteDiff.mask(a.sub(" kpg\n", " other\n")).includes?(
+        "-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMjzuViF9f+gZAPNQlBr7nJu2KBcGWzYTUPzD9ZPexIv other"))
+      assert(ByteDiff.mask(a.sub(" kpg\n", "\n")).includes?(
+        "-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMjzuViF9f+gZAPNQlBr7nJu2KBcGWzYTUPzD9ZPexIv"))
+      result = %("key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMjzuViF9f+gZAPNQlBr7nJu2KBcGWzYTUPzD9ZPexIv kpg"\n)
+      assert_equal(result, ByteDiff.mask(result))
+    end
+
     it "does not mask short numbers that carry real meaning" do
       text = "rc=2 changed=1 port=22\n"
       assert_equal(text, ByteDiff.mask(text))
