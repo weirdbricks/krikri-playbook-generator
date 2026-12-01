@@ -185,6 +185,18 @@ module KrikriPlaybookGenerator
       refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("0280007E", "0280007F")))
     end
 
+    it "masks CPython's per-process object address in a urllib3 error, and nothing else" do
+      a = %([ERROR]: Task failed: Module failed: Error connecting: Error while fetching server API version: HTTPConnectionPool(host='pbssuu', port=2376): Max retries exceeded with url: /version (Caused by NameResolutionError("<urllib3.connection.HTTPConnection object at 0x742d8a80f6b0>: Failed to resolve 'pbssuu' ([Errno -3] Temporary failure in name resolution)"))\n)
+      b = %([ERROR]: Task failed: Module failed: Error connecting: Error while fetching server API version: HTTPConnectionPool(host='pbssuu', port=2376): Max retries exceeded with url: /version (Caused by NameResolutionError("<urllib3.connection.HTTPConnection object at 0x78baba5c8d70>: Failed to resolve 'pbssuu' ([Errno -3] Temporary failure in name resolution)"))\n)
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?("object at <ADDR>"))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("host='pbssuu'", "host='pbssuv'")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("[Errno -3]", "[Errno -2]")))
+      # a bare 0x literal that is not an object repr keeps its bytes
+      untouched = "the option is 0x1f and stays\n"
+      assert_equal(untouched, ByteDiff.mask(untouched))
+    end
+
     it "masks the HTTP Date header echoed in uri results, and nothing else" do
       a = %("date": "Tue, 10 Nov 2026 05:22:35 GMT", "elapsed": 0, "url": "http://127.0.0.1:18888/template.j2"}\n)
       b = %("date": "Tue, 10 Nov 2026 05:22:37 GMT", "elapsed": 0, "url": "http://127.0.0.1:18888/template.j2"}\n)

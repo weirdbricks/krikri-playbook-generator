@@ -318,6 +318,18 @@ module KrikriPlaybookGenerator
         "seeded line while the other removes it) is masked too, because the removed " \
         "key material is exactly what is random here",
       },
+      {
+        Regex.new("(object at )0x[0-9a-fA-F]+"),
+        "\\1<ADDR>",
+        "urllib3's NameResolutionError quotes the failing connection object's repr, " \
+        "which embeds CPython's id() - the object's address in the process heap: a " \
+        "per-process value that differs on every execution of the SAME engine (issue " \
+        "#2138: community.docker.docker_volume's connect failure printed " \
+        "`<urllib3.connection.HTTPConnection object at 0x742d8a80f6b0>` on one real " \
+        "ansible run and `... at 0x78baba5c8d70>` on the next). Only the hex address " \
+        "after `object at ` is masked: the object's module/class repr, the connection " \
+        "text, the host, the URL and the errno must still match",
+      },
     ]
 
     def self.mask(text : String) : String
