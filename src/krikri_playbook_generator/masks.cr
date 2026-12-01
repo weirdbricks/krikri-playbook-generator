@@ -330,6 +330,24 @@ module KrikriPlaybookGenerator
         "after `object at ` is masked: the object's module/class repr, the connection " \
         "text, the host, the URL and the errno must still match",
       },
+      {
+        Regex.new("(^hash\\t(?:added|changed)\\t)[0-9a-f]{64}(?=  /tmp/kpg-work/out[0-9]+\\.cfg$)", Regex::Options::MULTILINE),
+        "\\1<GZIP-HASH>",
+        "community.general.archive defaults to `format: gz`, and a gzip stream's header " \
+        "carries the wall-clock time it was written (RFC 1952 MTIME) plus a deflate " \
+        "block whose framing depends on the compressor run, so the bytes of the archive " \
+        "it leaves at the dest can never be identical between two executions - a control " \
+        "run of real ansible on two fresh containers diverged on exactly the " \
+        "`hash\t added\t <sha>  /tmp/kpg-work/out3.cfg` pair, with the `file added` line " \
+        "(type/mode/size) identical on both sides (issue #2141, signature " \
+        "7de12c8a2735). Only the 64-hex digest of a `hash added|changed` line whose path " \
+        "is one of the generator's own `out<N>.cfg` archive destinations is masked: the " \
+        "`file` line, the `hash` verb and the path stay raw, every other destination " \
+        "(including the plain `.txt` names copy/template/lineinfile share and the " \
+        "`out<N>.txt` archive dests) keeps its hash compared. Documented blind spot: a " \
+        "real content difference in an archive at exactly that name shape is invisible " \
+        "unless it also changes the file's size or mode",
+      },
     ]
 
     def self.mask(text : String) : String

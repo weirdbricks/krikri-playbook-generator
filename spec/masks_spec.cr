@@ -348,6 +348,29 @@ module KrikriPlaybookGenerator
         ByteDiff.mask("file\tadded\tf\t0\t0\t644\t122881\t/tmp/kpg-work/svnco/.svn/wc.db\n"))
     end
 
+    it "masks a gzip archive's per-run hash at the generator's .cfg dest, and nothing else" do
+      a = "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out3.cfg\n"
+      b = "hash\tadded\tee61aa6332e15a8acbf94fee338a7a6f0a8baeb79cd0b8cb3c94d99ae9702cb7  /tmp/kpg-work/out3.cfg\n"
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?("hash\tadded\t<GZIP-HASH>"))
+      assert(ByteDiff.mask(a).includes?("  /tmp/kpg-work/out3.cfg"))
+
+      # the plain .txt destinations shared with copy/template/lineinfile, and
+      # any other path, keep their hash compared
+      [
+        "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out1.txt\n",
+        "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/tree/a.txt\n",
+        "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/sub/out3.cfg\n",
+        "hash\tremoved\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out3.cfg\n",
+        "file\tadded\tf\t0\t0\t644\t36\t/tmp/kpg-work/out3.cfg\n",
+      ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
+
+      # the file line stays raw, so an archive whose size differs is still a gap
+      refute_equal(
+        ByteDiff.mask("file\tadded\tf\t0\t0\t644\t36\t/tmp/kpg-work/out3.cfg\n"),
+        ByteDiff.mask("file\tadded\tf\t0\t0\t644\t37\t/tmp/kpg-work/out3.cfg\n"))
+    end
+
     it "produces an empty diff for identical text and +/- lines for differences" do
       assert_equal("", ByteDiff.unified("same\nlines\n", "same\nlines\n"))
 
