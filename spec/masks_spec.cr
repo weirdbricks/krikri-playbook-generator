@@ -115,6 +115,38 @@ module KrikriPlaybookGenerator
       ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
     end
 
+    it "masks the random mkstemp characters of a custom-prefix tempfile's state change" do
+      a_file = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/tmp_ygp563av.tmp\n"
+      b_file = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/tmp_1ywlj3zf.tmp\n"
+      assert_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file))
+      assert_includes(ByteDiff.mask(a_file), "/tmp/kpg-work/tmp_<RND>.tmp")
+
+      # the other prefix the overrides data draws, and the .txt suffix
+      a_kpg = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/kpg.qgfgwzyx.txt\n"
+      b_kpg = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/kpg.abc12_09.txt\n"
+      assert_equal(ByteDiff.mask(a_kpg), ByteDiff.mask(b_kpg))
+      assert_includes(ByteDiff.mask(a_kpg), "/tmp/kpg-work/kpg.<RND>.txt")
+
+      a_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/tmp_ygp563av.tmp\n"
+      b_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/tmp_1ywlj3zf.tmp\n"
+      assert_equal(ByteDiff.mask(a_hash), ByteDiff.mask(b_hash))
+
+      # a different directory, prefix, size, suffix or hash is a real difference
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub("/tmp/kpg-work/", "/tmp/elsewhere/")))
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub("tmp_", "kpg.")))
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub("\t0\t/tmp", "\t1\t/tmp")))
+      refute_equal(ByteDiff.mask(a_file), ByteDiff.mask(b_file.sub(".tmp", ".cfg")))
+      refute_equal(ByteDiff.mask(a_hash), ByteDiff.mask(b_hash.sub("e3b0", "e3b1")))
+      # a file only one engine created stays a divergent line
+      refute_equal("", ByteDiff.mask(a_file))
+      # a name that is not the mkstemp shape is untouched
+      [
+        "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/tmp_.tmp\n",
+        "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/tmp_abcdefghi.txt\n",
+        "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/kpg.txt\n",
+      ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
+    end
+
     it "masks which wrong-typed string option include_role reports first (random set order)" do
       a = %([ERROR]: Expected a string for tasks_from but got <class 'x'> instead\n)
       b = %([ERROR]: Expected a string for vars_from but got <class 'x'> instead\n)
