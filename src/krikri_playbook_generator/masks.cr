@@ -24,6 +24,24 @@ module KrikriPlaybookGenerator
         "krikri has no Python interpreter and can never emit this line",
       },
       {
+        Regex.new(
+          "^[^\\n]*: CryptographyDeprecationWarning: DSA is deprecated[^\\n]*\\n" \
+          "\\s*from cryptography\\.hazmat\\.primitives\\.asymmetric\\.dsa import[^\\n]*\\n?",
+          Regex::Options::MULTILINE),
+        "",
+        "real ansible's own Python emits this pyca/cryptography import-time warning " \
+        "(ansible/_internal/_ssh/_ssh_agent.py imports the DSA primitive) on stderr " \
+        "before the playbook is even parsed; krikri has no Python interpreter and can " \
+        "never emit it, so the two engines can never agree on it (issue #2189). Its " \
+        "presence and text are a property of the image's installed cryptography version " \
+        "and of the interpreter's site-packages path, not of the playbook - no playbook " \
+        "output, state or exit code can observe or depend on it; same class as the " \
+        "discovered-Python warning above. Only a line carrying this exact warning " \
+        "category and message plus its `import` source line is dropped - any other " \
+        "warning, another cryptography message (e.g. a Blowfish one), or this category " \
+        "without its source line stays raw",
+      },
+      {
         Regex.new("\"ansible_facts\": \\{\"discovered_interpreter_python\": \"[^\"]*\"\\}, "),
         "",
         "real ansible attaches the Python interpreter it discovered to a failed task's " \

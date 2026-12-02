@@ -12,6 +12,27 @@ module KrikriPlaybookGenerator
       assert(masked.includes?("ok: done"))
     end
 
+    it "drops real ansible's own Python cryptography DSA warning, and nothing else" do
+      warning = "/usr/local/lib/python3.13/dist-packages/ansible/_internal/_ssh/_ssh_agent.py:18: CryptographyDeprecationWarning: DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.\n  from cryptography.hazmat.primitives.asymmetric.dsa import (\n"
+      rest = "[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.\nfatal: [t]: FAILED! => {\"msg\": \"x\"}\n"
+      masked = ByteDiff.mask(warning + rest)
+      refute(masked.includes?("CryptographyDeprecationWarning"))
+      assert_equal(ByteDiff.mask(rest), masked)
+
+      # another cryptography message or another warning stays raw
+      blowfish = warning.sub("DSA is deprecated and support will be removed in a future release. Use a more modern signature algorithm.", "Blowfish has been deprecated")
+      assert(ByteDiff.mask(blowfish).includes?("CryptographyDeprecationWarning"))
+      other = "[WARNING]: something a playbook can see\n"
+      assert(ByteDiff.mask(other).includes?("something a playbook can see"))
+
+      # the message without its import source line is not a match
+      alone = warning.lines.first
+      assert(ByteDiff.mask(alone).includes?("DSA is deprecated"))
+
+      # the playbook's own lines still differ
+      refute_equal(ByteDiff.mask(warning + rest), ByteDiff.mask(warning + rest.sub("FAILED", "ok")))
+    end
+
     it "masks the per-engine host address in the SSH known_hosts warning" do
       a = %(Warning: Permanently added '[127.90.1.1]:2422' (ED25519) to the list of known hosts.\n)
       b = %(Warning: Permanently added '[127.90.1.2]:2422' (ED25519) to the list of known hosts.\n)
