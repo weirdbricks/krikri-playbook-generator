@@ -408,6 +408,22 @@ module KrikriPlaybookGenerator
       masked = masked.gsub(/(Valid booleans include: )((?:'[^']*'|True|False|\d+(?:\.\d+)?)(?:, (?:'[^']*'|True|False|\d+(?:\.\d+)?))*)(?=\n|"|\z)/) do |_, match|
         "#{match[1]}#{match[2].to_s.split(", ").sort!.join(", ")}"
       end
+      # mount_facts lists a repeat-mount source's mount points in the order its
+      # own container's mount table has them, and podman bind-mounts
+      # /etc/resolv.conf, /etc/hostname and /etc/hosts in a different order on
+      # every container it starts (a Go map iteration in its spec generation;
+      # six consecutive `podman run` starts of one image each printed a
+      # different order, one repeating /etc/hosts). The two engines run in two
+      # separate containers, so the list's order can never match by
+      # construction, and two runs of real ansible there disagree the same way
+      # (issue #2255). Only the order is normalized: the members and every
+      # other part of the warning must still match, so a missing, extra or
+      # renamed mount point stays a divergence instead of hiding in the order.
+      masked = masked.gsub(/(mount_facts: ignoring repeat mounts in the following sources:[^\n]*)/) do |_, match|
+        match[1].gsub(/\[([^\[\]\n]*)\]/) do |_, list|
+          "[#{list[1].to_s.split(", ").sort!.join(", ")}]"
+        end
+      end
       # With several wrong-typed string options (defaults_from, handlers_from,
       # tasks_from, vars_from) real reports whichever its set iteration hits
       # first: random per process (verified: the same playbook alternates

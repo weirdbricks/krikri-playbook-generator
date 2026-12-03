@@ -181,6 +181,21 @@ module KrikriPlaybookGenerator
       assert_equal(untouched, ByteDiff.mask(untouched))
     end
 
+    it "sorts the per-container mount order of mount_facts' repeat-mounts warning" do
+      a = %([WARNING]: mount_facts: ignoring repeat mounts in the following sources: /etc/mtab (['/dev/random', '/etc/resolv.conf', '/etc/hostname', '/etc/hosts', '/dev/zero']). You can disable this warning by configuring the 'include_aggregate_mounts' option as True or False.\n)
+      c = %([WARNING]: mount_facts: ignoring repeat mounts in the following sources: /etc/mtab (['/dev/random', '/etc/hosts', '/etc/hostname', '/etc/resolv.conf', '/dev/zero']). You can disable this warning by configuring the 'include_aggregate_mounts' option as True or False.\n)
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(c))
+      assert_includes(ByteDiff.mask(a), "(['/dev/random', '/dev/zero', '/etc/hostname', '/etc/hosts', '/etc/resolv.conf'])")
+      # only the order is noise: membership and every neighbouring field are compared
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("'/dev/zero'", "'/dev/one'")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(", '/dev/zero'", "")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("sources: /etc/mtab", "sources: /proc/mounts")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("as True or False", "as True")))
+      # a different list that is not mount_facts' warning is not touched
+      untouched = %(msg: ignoring repeat mounts in the following sources: x (['b', 'a'])\n)
+      assert_equal(untouched, ByteDiff.mask(untouched))
+    end
+
     it "masks ansible temp dir names and timestamps identically" do
       a = "Using module file /root/.ansible/tmp/ansible-tmp-1727612345.123456-123456789012345/AnsiballZ_copy.py\n"
       b = "Using module file /root/.ansible/tmp/ansible-tmp-1727699999.999999-987654321098765/AnsiballZ_copy.py\n"
