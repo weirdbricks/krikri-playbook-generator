@@ -335,10 +335,18 @@ module KrikriPlaybookGenerator
       ByteDiff.unified(masked_change_text(ansible_changes), masked_change_text(krikri_changes))
     end
 
-    # One engine's change list as masked text.
+    # One engine's change list as masked text. `changes` is sorted on its RAW
+    # text, so two sides whose only difference is the digest inside a masked
+    # line (issue #2356: each engine image seeds its own svn repo, so the
+    # checkout's `.svn/wc.db` sha256 differs and sorts into a different slot)
+    # come out with the same lines at different positions, which the diff then
+    # reports as a removal plus an addition. Re-sorting after masking removes
+    # only that ordering artifact: it never makes two different lines equal.
     def self.masked_change_text(changes : Array(String)) : String
-      text = change_text(changes)
-      text.empty? ? text : ByteDiff.mask(text)
+      return "" if changes.empty?
+
+      masked = ByteDiff.mask(change_text(changes))
+      change_text(masked.split('\n').reject(&.empty?).sort!)
     end
 
     # The same list after masking, as a list: what the check-mode oracle compares

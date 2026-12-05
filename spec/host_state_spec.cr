@@ -137,6 +137,19 @@ module KrikriPlaybookGenerator
       refute_equal("", HostState.diff(["port\tadded\t/proc/net/udp\t00000000:0035"], [] of String))
     end
 
+    it "re-sorts after masking, so an already-masked volatile digest is not an ordering diff" do
+      # Each engine image seeds its own svn repo (random UUID), so the hash line
+      # for .svn/wc.db carries a different digest on each side and, sorted on raw
+      # text, lands in a different slot (issue #2356).
+      low = "hash\tadded\ta0b1c2d3e4f5061728394a5b6c7d8e9f00112233445566778899aabbccddeeff  /tmp/kpg-work/svnco/.svn/wc.db"
+      high = "hash\tadded\tf0e1d2c3b4a5968778695a4b3c2d1e0f00112233445566778899aabbccddeeff  /tmp/kpg-work/svnco/.svn/wc.db"
+      entries = "hash\tadded\ta1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164  /tmp/kpg-work/svnco/.svn/entries"
+      refute_equal([low, entries], [entries, high])
+      assert_equal("", HostState.diff([low, entries], [entries, high]))
+      # A real difference at another path still shows up.
+      refute_equal("", HostState.diff([low, entries], [high]))
+    end
+
     it "judges a check-mode run on its masked delta, so socket churn is not a mutation" do
       churn = ["port\tremoved\t/proc/net/udp\t00000000:B80C"]
       assert_equal([] of String, HostState.masked_changes(churn))
