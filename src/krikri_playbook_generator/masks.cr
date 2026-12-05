@@ -389,6 +389,47 @@ module KrikriPlaybookGenerator
         "real content difference in an archive at exactly that name shape is invisible " \
         "unless it also changes the file's size or mode",
       },
+      {
+        Regex.new("(\"public_key\": \"-----BEGIN [A-Z0-9 ]+-----)(?:\\\\n[A-Za-z0-9+/=]+)+(\\\\n-----END [A-Z0-9 ]+-----)"),
+        "\\1<KEY-BODY>\\2",
+        "community.crypto.openssl_privatekey GENERATES a fresh random key whenever the " \
+        "file is missing or has to change, and the module's diff prints that key's public " \
+        "half: the base64 body of the `public_key` value is a different random key on " \
+        "every execution of the SAME engine (issue #2362: a control run of real ansible on " \
+        "two fresh containers diverged on exactly this line, with every other diff line - " \
+        "`can_parse_key`, `key_is_consistent`, `public_data`, `type` - matching). Only the " \
+        "body between the PEM header and footer is masked: the `public_key` key, the PEM " \
+        "type on both markers and every other field stay raw, so a missing or extra key, " \
+        "another key type or a differently shaped block is still a gap",
+      },
+      {
+        Regex.new("(\\s*\"sha256\": \")(?:[0-9a-f]{2}:){31}[0-9a-f]{2}(\")"),
+        "\\1<FINGERPRINT>\\2",
+        "the same generated key's `public_key_fingerprints.sha256` value, printed in the " \
+        "module's diff: the fingerprint is derived from the random key material above, so " \
+        "it differs on every execution of the same engine (issue #2362's control run " \
+        "diverged on exactly this line too). Anchored on the `sha256` key and the 32 " \
+        "colon-separated byte pairs openssl prints - a short or differently shaped digest " \
+        "value stays raw, and the key, the surrounding JSON and every other field must " \
+        "still match. Documented blind spot: a fingerprint of a DETERMINISTIC key or " \
+        "certificate (the fixture PEMs) is masked too, so an engine that computes it " \
+        "wrongly is invisible here - that row's other result fields still compare",
+      },
+      {
+        Regex.new("^(hash\tchanged\t[0-9a-f]{64}  (/tmp/kpg-work/[^\t\n]+)\t)[0-9a-f]{64}(?=  \\2$)", Regex::Options::MULTILINE),
+        "\\1<NEW-DIGEST>",
+        "the host-state oracle hashes the key file the module just rewrote in place, and " \
+        "the bytes of a generated private key are random per run, so the file's post-run " \
+        "sha256 can never match between two executions (issue #2362: a control run of real " \
+        "ansible on two fresh containers diverged on exactly this `hash changed` line, " \
+        "while the `file changed` line - 0444/19 bytes to 0600/3326 bytes - matched). Only " \
+        "the NEW digest of an in-place rewrite inside the generator's writable work root " \
+        "is masked: the pre-run digest, the path, the `file` line (type/owner/mode/size) " \
+        "and every change outside /tmp/kpg-work stay raw, and the old and new paths must " \
+        "be the same. Documented blind spot: a same-size in-place content difference under " \
+        "/tmp/kpg-work is invisible to this hash scan; the module's own result and diff " \
+        "output still compares that content",
+      },
     ]
 
     def self.mask(text : String) : String

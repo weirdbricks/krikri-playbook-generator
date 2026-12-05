@@ -669,5 +669,60 @@ module KrikriPlaybookGenerator
       refute_nil(sig_a)
       refute_equal(sig_a, sig_b)
     end
+
+    it "masks the body of a generated key's public_key value, and nothing else" do
+      key = ->(body : String) {
+        %(    "public_key": "-----BEGIN PUBLIC KEY-----\\n#{body}\\n-----END PUBLIC KEY-----\\n",\n)
+      }
+      a = %(    "can_parse_key": true,\n) + key.call("MIICIjANBgkq\\nhkiG9w0BAQEF==")
+      b = %(    "can_parse_key": true,\n) + key.call("MIIBIjANBgkq\\nAAAA9w0BAQEF==")
+
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?("<KEY-BODY>"))
+      assert(ByteDiff.mask(a).includes?("-----BEGIN PUBLIC KEY-----"))
+      assert(ByteDiff.mask(a).includes?("-----END PUBLIC KEY-----"))
+
+      # another PEM type, a missing footer or a different neighbouring field is a gap
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("BEGIN PUBLIC KEY", "BEGIN RSA PUBLIC KEY")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("\\n-----END PUBLIC KEY-----", "")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(%("can_parse_key": true), %("can_parse_key": false))))
+    end
+
+    it "masks a generated key's sha256 fingerprint value, and nothing else" do
+      fingerprint = ->(digest : String) { %(        "sha256": "#{digest}"\n) }
+      a = fingerprint.call("45:ad:8e:3d:a7:9d:76:cc:c4:51:56:e4:b4:a3:10:b7:20:8d:33:8c:d0:89:83:7f:78:0f:42:9c:2e:39:07:38")
+      b = fingerprint.call("d6:e3:27:33:f1:3b:b2:f8:53:d5:46:6f:0c:3d:ae:e7:08:5e:6a:1e:6f:5b:8f:13:0a:8d:b6:89:de:b2:01:98")
+
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?(%(        "sha256": "<FINGERPRINT>")))
+
+      # another key name, another shape of digest or another field is a gap
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(%("sha256"), %("md5"))))
+      short = fingerprint.call("45:ad")
+      assert(ByteDiff.mask(short).includes?("45:ad"))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub(%("sha256": ), "")))
+    end
+
+    it "masks only the new digest of an in-place rewrite under the work root" do
+      line = ->(old_digest : String, path : String, new_digest : String) {
+        "hash\tchanged\t#{old_digest}  #{path}\t#{new_digest}  #{path}"
+      }
+      before = "82cdf04d8f3db054655ee526cbf86c513e8dc7c8d0abc45f96911906e380c588"
+      a = line.call(before, "/tmp/kpg-work/readonly/dest.txt",
+        "1ffb661ce47434c013ec632046d5dd42d7d390c9e50f088813ec7910dfb8ea46")
+      b = line.call(before, "/tmp/kpg-work/readonly/dest.txt",
+        "37ba6e420c0a9b97e59d683e3e741fe59ab5552646435fca54d735194799bf1c")
+
+      assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
+      assert(ByteDiff.mask(a).includes?(before))
+      assert(ByteDiff.mask(a).includes?("/tmp/kpg-work/readonly/dest.txt"))
+
+      # a different pre-run digest, another path or another verb is a gap
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(line.call(before.sub("82", "83"),
+        "/tmp/kpg-work/readonly/dest.txt",
+        "1ffb661ce47434c013ec632046d5dd42d7d390c9e50f088813ec7910dfb8ea46")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("/tmp/kpg-work/readonly/dest.txt", "/etc/ssl/kpg.pem")))
+      refute_equal(ByteDiff.mask(a), ByteDiff.mask(a.sub("hash\tchanged", "hash\tadded")))
+    end
   end
 end
