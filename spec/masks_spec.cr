@@ -127,6 +127,23 @@ module KrikriPlaybookGenerator
       assert_equal(ByteDiff.mask(a_kpg), ByteDiff.mask(b_kpg))
       assert_includes(ByteDiff.mask(a_kpg), "/tmp/kpg-work/kpg.<RND>.txt")
 
+      # no suffix at all: the module was run without one (issue #2357)
+      a_bare = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/kpg.l28fgp7_\n"
+      b_bare = "file\tadded\tf\t0\t0\t600\t0\t/tmp/kpg-work/kpg.vmfj1tro\n"
+      assert_equal(ByteDiff.mask(a_bare), ByteDiff.mask(b_bare))
+      assert_includes(ByteDiff.mask(a_bare), "/tmp/kpg-work/kpg.<RND>")
+      a_bare_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/kpg.l28fgp7_\n"
+      b_bare_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/kpg.vmfj1tro\n"
+      assert_equal(ByteDiff.mask(a_bare_hash), ByteDiff.mask(b_bare_hash))
+      refute_equal(ByteDiff.mask(a_bare), ByteDiff.mask(b_bare.sub("/tmp/kpg-work/", "/tmp/elsewhere/")))
+      refute_equal(ByteDiff.mask(b_bare), ByteDiff.mask(b_bare.sub("kpg.", "tmp_")))
+      refute_equal(ByteDiff.mask(a_bare_hash), ByteDiff.mask(b_bare_hash.sub("e3b0", "e3b1")))
+      # a name with the prefix but not 8 random characters stays raw
+      ["file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/kpg.l28fgp7\n",
+       "file\tadded\tf\t0\t0\t644\t2\t/tmp/kpg-work/kpg.l28fgp7_x\n"].each do |line|
+        assert_equal(line, ByteDiff.mask(line))
+      end
+
       a_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/tmp_ygp563av.tmp\n"
       b_hash = "hash\tadded\te3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /tmp/kpg-work/tmp_1ywlj3zf.tmp\n"
       assert_equal(ByteDiff.mask(a_hash), ByteDiff.mask(b_hash))

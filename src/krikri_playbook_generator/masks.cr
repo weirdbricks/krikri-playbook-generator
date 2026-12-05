@@ -163,7 +163,7 @@ module KrikriPlaybookGenerator
         "another prefix or suffix, or a missing suffix is still a gap",
       },
       {
-        Regex.new("(/(?:tmp_|kpg\\.))[a-z0-9_]{8}(?=\\.[a-z0-9]+(?:\\t|\\n|\\z))"),
+        Regex.new("(/(?:tmp_|kpg\\.))[a-z0-9_]{8}(?=(?:\\.[a-z0-9]+)?(?:\\t|\\n|\\z))"),
         "\\1<RND>",
         "the same tempfile mkstemp random characters as the state mask above, but with " \
         "one of the generator's CUSTOM prefixes: module_overrides.yml draws tempfile's " \
@@ -174,12 +174,16 @@ module KrikriPlaybookGenerator
         "are random per run. A control run of real ansible on two fresh containers " \
         "diverged on exactly that `file`+`hash` added pair while size, mode and sha256 " \
         "matched (issue #2230, signature 9b6901ec1080; same class as #2125's default " \
-        "`ansible.` prefix). Only those 8 characters are masked: the directory, the " \
-        "prefix, the suffix, every file field (type/owner/mode/size) and the sha256 stay " \
-        "raw, so a one-sided file, another prefix or suffix, a missing suffix or a " \
-        "content difference is still a gap. Documented blind spot: a module that names " \
-        "its own file after one of those two prefixes with 8 [a-z0-9_] characters and a " \
-        "suffix is invisible to this mask",
+        "`ansible.` prefix). The suffix is optional because a playbook that draws the " \
+        "prefix without the suffix leaves `/tmp/kpg-work/kpg.<8 random chars>` (issue " \
+        "#2357: a control run of real ansible on both sides diverged on exactly that " \
+        "`file`+`hash` pair, empty 0600 on every run). Only those 8 characters are " \
+        "masked: the directory, the prefix, the suffix, every file field " \
+        "(type/owner/mode/size) and the sha256 stay raw, so a one-sided file, another " \
+        "prefix or suffix or a content difference is still a gap (a name whose random " \
+        "run is not exactly 8 characters, such as `kpg.txt`, stays raw too). Documented " \
+        "blind spot: a module that names its own file after one of those two prefixes " \
+        "with 8 [a-z0-9_] characters is invisible to this mask",
       },
       {
         Regex.new("(\"date\": \")(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \\d\\d (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{4} \\d\\d:\\d\\d:\\d\\d GMT\""),
