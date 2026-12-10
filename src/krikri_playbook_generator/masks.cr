@@ -372,7 +372,7 @@ module KrikriPlaybookGenerator
         "text, the host, the URL and the errno must still match",
       },
       {
-        Regex.new("(^hash\\t(?:added|changed)\\t)[0-9a-f]{64}(?=  /tmp/kpg-work/out[0-9]+\\.cfg$)", Regex::Options::MULTILINE),
+        Regex.new("(^hash\\t(?:added|changed)\\t)[0-9a-f]{64}(?=  /tmp/kpg-work/out[0-9]+\\.(?:cfg|txt)$)", Regex::Options::MULTILINE),
         "\\1<GZIP-HASH>",
         "community.general.archive defaults to `format: gz`, and a gzip stream's header " \
         "carries the wall-clock time it was written (RFC 1952 MTIME) plus a deflate " \
@@ -382,12 +382,21 @@ module KrikriPlaybookGenerator
         "`hash\t added\t <sha>  /tmp/kpg-work/out3.cfg` pair, with the `file added` line " \
         "(type/mode/size) identical on both sides (issue #2141, signature " \
         "7de12c8a2735). Only the 64-hex digest of a `hash added|changed` line whose path " \
-        "is one of the generator's own `out<N>.cfg` archive destinations is masked: the " \
-        "`file` line, the `hash` verb and the path stay raw, every other destination " \
-        "(including the plain `.txt` names copy/template/lineinfile share and the " \
-        "`out<N>.txt` archive dests) keeps its hash compared. Documented blind spot: a " \
-        "real content difference in an archive at exactly that name shape is invisible " \
-        "unless it also changes the file's size or mode",
+        "is one of the generator's own `out<N>.cfg`/`out<N>.txt` destinations is masked: " \
+        "the `file` line, the `hash` verb and the path stay raw, every other " \
+        "destination keeps its hash compared. The `.txt` names are included because " \
+        "archive's `dest` is a generic `work_path` drawn from `Fixtures::DEST_PATHS`, " \
+        "which holds `out1.txt`/`out2.txt`, so an archive really does land there: the " \
+        "control run of issue #2520 diverged on exactly the " \
+        "`hash added <sha>  /tmp/kpg-work/out1.txt` pair, with the `file added` line " \
+        "(0644, 184 bytes) identical on both sides (that issue's real gap is the SIZE of " \
+        "that line - real ansible left 184 bytes, krikri 106 - which this mask does not " \
+        "touch). Documented blind spot: a real content difference in an archive at one " \
+        "of those names is invisible unless it also changes the file's size or mode, " \
+        "and so is a COPY to `out1.txt`/`out2.txt` (the only non-archive writers of " \
+        "those names) whose content changes while size, mode and owner stay the same - " \
+        "copy's other destinations keep their hash compared, and its own result/diff " \
+        "output is still compared",
       },
       {
         Regex.new("(\"public_key\": \"-----BEGIN [A-Z0-9 ]+-----)(?:\\\\n[A-Za-z0-9+/=]+)+(\\\\n-----END [A-Z0-9 ]+-----)"),

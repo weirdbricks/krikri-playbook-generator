@@ -433,27 +433,41 @@ module KrikriPlaybookGenerator
         ByteDiff.mask("file\tadded\tf\t0\t0\t644\t122881\t/tmp/kpg-work/svnco/.svn/wc.db\n"))
     end
 
-    it "masks a gzip archive's per-run hash at the generator's .cfg dest, and nothing else" do
+    it "masks a gzip archive's per-run hash at the generator's .cfg/.txt dests, and nothing else" do
       a = "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out3.cfg\n"
       b = "hash\tadded\tee61aa6332e15a8acbf94fee338a7a6f0a8baeb79cd0b8cb3c94d99ae9702cb7  /tmp/kpg-work/out3.cfg\n"
       assert_equal(ByteDiff.mask(a), ByteDiff.mask(b))
       assert(ByteDiff.mask(a).includes?("hash\tadded\t<GZIP-HASH>"))
       assert(ByteDiff.mask(a).includes?("  /tmp/kpg-work/out3.cfg"))
 
-      # the plain .txt destinations shared with copy/template/lineinfile, and
-      # any other path, keep their hash compared
+      # archive's dest is a generic work_path drawn from DEST_PATHS, so the
+      # archive also lands on the .txt names (issue #2520)
+      a_txt = "hash\tadded\tcce142b0af81e02854129f13c5b850a0bd0e3739bbf5ab3191ee4c7f0734ee54  /tmp/kpg-work/out1.txt\n"
+      b_txt = "hash\tadded\tbc7b68e467f8c9bbabc393fc4055390f0c10f0c3bd9aacf9a40e76a00453c8a3  /tmp/kpg-work/out1.txt\n"
+      assert_equal(ByteDiff.mask(a_txt), ByteDiff.mask(b_txt))
+      assert(ByteDiff.mask(a_txt).includes?("hash\tadded\t<GZIP-HASH>"))
+      assert(ByteDiff.mask(a_txt).includes?("  /tmp/kpg-work/out1.txt"))
+
+      # any other path keeps its hash compared, as does a removed one and the
+      # file line itself
       [
-        "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out1.txt\n",
         "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/tree/a.txt\n",
         "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/sub/out3.cfg\n",
-        "hash\tremoved\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out3.cfg\n",
+        "hash\tadded\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/dest-0444.txt\n",
+        "hash\tremoved\t68201d53e1e9cff709b8a911c3e37e74222f11a24ab4b139b1e58f992b7da82c  /tmp/kpg-work/out1.txt\n",
         "file\tadded\tf\t0\t0\t644\t36\t/tmp/kpg-work/out3.cfg\n",
+        "file\tadded\tf\t0\t0\t644\t184\t/tmp/kpg-work/out1.txt\n",
       ].each { |line| assert_equal(line, ByteDiff.mask(line)) }
 
-      # the file line stays raw, so an archive whose size differs is still a gap
+      # the file line stays raw, so an archive whose size differs is still a
+      # gap - which is exactly issue #2520's finding (real ansible left 184
+      # bytes, krikri 106)
       refute_equal(
         ByteDiff.mask("file\tadded\tf\t0\t0\t644\t36\t/tmp/kpg-work/out3.cfg\n"),
         ByteDiff.mask("file\tadded\tf\t0\t0\t644\t37\t/tmp/kpg-work/out3.cfg\n"))
+      refute_equal(
+        ByteDiff.mask("file\tadded\tf\t0\t0\t644\t184\t/tmp/kpg-work/out1.txt\n"),
+        ByteDiff.mask("file\tadded\tf\t0\t0\t644\t106\t/tmp/kpg-work/out1.txt\n"))
     end
 
     it "produces an empty diff for identical text and +/- lines for differences" do
